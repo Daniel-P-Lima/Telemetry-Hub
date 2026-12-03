@@ -1,0 +1,25 @@
+# Node
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Rust
+firmware/target/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Private project notes
+/docs/private/*
+
+# Logs and OS files
+*.log
+.DS_Store
+
+# Editors
+.idea/
+.vscode/*
+!.vscode/extensions.json

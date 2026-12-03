@@ -1,0 +1,186 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Cancel older runs of the same branch or PR when a new commit arrives.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # Detects which parts of the monorepo exist, so the pipeline is green
+  # from Sprint 0 and each job switches on as soon as its code lands.
+  detect:
+    name: Detect project parts
+    runs-on: ubuntu-latest
+    outputs:
+      node: ${{ steps.check.outputs.node }}
+      firmware: ${{ steps.check.outputs.firmware }}
+      compose: ${{ steps.check.outputs.compose }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: check
+        run: |
+          has() { [ -e "$1" ] && echo true || echo false; }
+          echo "node=$(has package-lock.json)"                 >> "$GITHUB_OUTPUT"
+          echo "firmware=$(has firmware/Cargo.toml)"           >> "$GITHUB_OUTPUT"
+          echo "compose=$(has deploy/docker-compose.yml)"      >> "$GITHUB_OUTPUT"
+
+  # Backend (ingestor, API, simulator), shared package and Vue dashboard.
+  node:
+    name: Node — lint, test, build
+    needs: detect
+    if: needs.detect.outputs.node == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    # Real TimescaleDB for integration tests (ADR-002).
+    services:
+      timescaledb:
+        image: timescale/timescaledb:latest-pg17
+        env:
+          POSTGRES_USER: telemetry
+          POSTGRES_PASSWORD: telemetry
+          POSTGRES_DB: telemetry_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U telemetry -d telemetry_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://telemetry:telemetry@localhost:5432/telemetry_test
+      CI: true
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Lint
+        run: npm run lint --if-present
+
+      - name: Check formatting
+        run: npm run format:check --if-present
+
+      - name: Type check
+        run: npm run typecheck --if-present
+
+      - name: Apply database migrations
+        run: npm run db:migrate --if-present
+
+      - name: Test with coverage
+        run: npm run test:cov --if-present
+
+      - name: Build
+        run: npm run build --if-present
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: "**/coverage/lcov.info"
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # ESP32 firmware in Rust (ADR-001), built and run in the Wokwi simulator.
+  firmware:
+    name: Firmware — fmt, clippy, build, Wokwi
+    needs: detect
+    if: needs.detect.outputs.firmware == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: firmware
+    env:
+      # espup queries the GitHub API; a token avoids rate-limit failures.
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      WOKWI_CLI_TOKEN: ${{ secrets.WOKWI_CLI_TOKEN }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust for Xtensa (ESP32)
+        uses: esp-rs/xtensa-toolchain@v1.5
+        with:
+          default: true
+          ldproxy: false
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            firmware/target
+          key: firmware-${{ runner.os }}-${{ hashFiles('firmware/Cargo.lock') }}
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        run: cargo clippy --release -- -D warnings
+
+      - name: Build
+        run: cargo build --release
+
+      # Runs only when the WOKWI_CLI_TOKEN secret is configured.
+      - name: Run firmware in Wokwi
+        if: env.WOKWI_CLI_TOKEN != ''
+        uses: wokwi/wokwi-ci-action@v1
+        with:
+          token: ${{ secrets.WOKWI_CLI_TOKEN }}
+          path: firmware
+          timeout: 30000
+          expect_text: "telemetry: published"
+
+  # Makes sure the local environment definition is always valid (NFR-07).
+  compose:
+    name: Docker Compose — validate
+    needs: detect
+    if: needs.detect.outputs.compose == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate compose file
+        run: |
+          [ -f .env.example ] && cp .env.example .env || true
+          docker compose -f deploy/docker-compose.yml config --quiet
+
+  # Single status to require in branch protection.
+  # Passes when every job either succeeded or was skipped.
+  ci-ok:
+    name: CI OK
+    needs: [node, firmware, compose]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check job results
+        run: |
+          results='${{ toJSON(needs.*.result) }}'
+          echo "Results: $results"
+          if echo "$results" | grep -qE '"(failure|cancelled)"'; then
+            echo "At least one job failed."
+            exit 1
+          fi

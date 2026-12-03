@@ -1,0 +1,22 @@
+{
+  "name": "telemetry-hub",
+  "private": true,
+  "description": "End-to-end IoT telemetry platform: Rust firmware, NestJS backend, Vue dashboard.",
+  "license": "MIT",
+  "workspaces": [
+    "packages/*",
+    "services/*",
+    "web"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "lint": "npm run lint --workspaces --if-present",
+    "format:check": "npm run format:check --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "db:migrate": "npm run db:migrate --workspaces --if-present",
+    "test:cov": "npm run test:cov --workspaces --if-present",
+    "build": "npm run build --workspaces --if-present"
+  }
+}
