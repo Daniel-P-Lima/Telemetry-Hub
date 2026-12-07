@@ -11,6 +11,8 @@ firmware/target/
 .env
 .env.*
 !.env.example
+deploy/mosquitto/config/passwd
+deploy/mosquitto/data/
 
 # Private project notes
 /docs/private/*
