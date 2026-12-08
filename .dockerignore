@@ -1,0 +1,12 @@
+# Keep the build context small and free of secrets
+**/node_modules
+**/dist
+**/coverage
+firmware/target
+.git
+.github
+docs
+.env
+.env.*
+!.env.example
+*.log
