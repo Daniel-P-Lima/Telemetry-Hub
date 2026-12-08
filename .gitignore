@@ -16,6 +16,7 @@ deploy/mosquitto/data/
 
 # Private project notes
 /docs/private/*
+/CLAUDE.md
 
 # Logs and OS files
 *.log
