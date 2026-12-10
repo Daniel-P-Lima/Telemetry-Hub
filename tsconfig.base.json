@@ -1,0 +1,23 @@
+{
+  // Shared compiler settings for the Node.js workspaces (services/* and packages/*).
+  // Each workspace extends this file and adds only what is specific to it.
+  // paths such as outDir and rootDir stay in each workspace, because they are
+  // resolved relative to the file that declares them.
+  // The Vue dashboard (web/) does not extend it: it targets the browser.
+  "compilerOptions": {
+    // ESM on Node.js: relative imports end in .js
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "target": "ES2023",
+
+    // Legacy decorators, required by NestJS, class-validator and class-transformer
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+
+    "strict": true,
+    "isolatedModules": true,
+    "esModuleInterop": true,
+    "declaration": true,
+    "skipLibCheck": true
+  }
+}
