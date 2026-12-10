@@ -25,3 +25,5 @@ deploy/mosquitto/data/
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+/CLAUDE.md
