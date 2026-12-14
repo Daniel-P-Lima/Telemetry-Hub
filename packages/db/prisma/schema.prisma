@@ -6,8 +6,51 @@
 generator client {
   provider = "prisma-client"
   output   = "../generated/prisma"
+  // Relative imports in the generated code end in .js, as `nodenext` requires
+  // for code compiled by tsc (see tsconfig.base.json).
+  moduleFormat        = "esm"
+  importFileExtension = "js"
 }
 
 datasource db {
   provider = "postgresql"
+}
+
+model Store {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  name      String
+  code      String   @unique
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  devices   Device[]
+
+  @@map("stores")
+}
+
+model Device {
+  id        String    @id
+  name      String
+  store     Store     @relation(fields: [storeId], references: [id])
+  storeId   String    @map("store_id") @db.Uuid
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  readings  Reading[]
+
+  @@index([storeId])
+  @@map("devices")
+}
+
+// TimescaleDB hypertable partitioned by `ts` (see the raw SQL migration).
+// Every unique key on a hypertable must include the time column, so the
+// dedupe key for FR-04 is (device_id, ts, seq) instead of (device_id, seq).
+model Reading {
+  deviceId     String   @map("device_id")
+  device       Device   @relation(fields: [deviceId], references: [id])
+  ts           DateTime @db.Timestamptz(3)
+  seq          Int
+  temperatureC Float    @map("temperature_c")
+  humidityPct  Float    @map("humidity_pct")
+  powerW       Float    @map("power_w")
+  receivedAt   DateTime @default(now()) @map("received_at") @db.Timestamptz(3)
+
+  @@id([deviceId, ts, seq])
+  @@map("readings")
 }
