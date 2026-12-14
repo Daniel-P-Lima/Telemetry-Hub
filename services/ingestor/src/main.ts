@@ -23,7 +23,7 @@ async function bootstrap() {
   });
 
   await app.startAllMicroservices();
-  await app.listen(process.env.INGESTOR_PORT ?? 3000);
+  await app.listen(process.env.INGESTOR_PORT ?? 3001);
 }
 
 await bootstrap();

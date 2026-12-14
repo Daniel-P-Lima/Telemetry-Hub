@@ -1,0 +1,27 @@
+# Alerting rules. There is no Alertmanager yet, so a firing alert shows on the
+# Alerts page of the Prometheus UI but notifies nobody.
+# Reference: https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/
+
+groups:
+  - name: ingestor
+    rules:
+      # A few rejections are normal noise; a steady stream means a device or
+      # firmware is publishing a broken payload (RF-03).
+      - alert: ReadingsBeingRejected
+        expr: sum by (reason) (rate(ingest_rejected_total[5m])) > 0.1
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Ingestor is rejecting readings ({{ $labels.reason }})"
+          description: "{{ $value | humanize }} readings/s rejected with reason {{ $labels.reason }} over the last 5 minutes. Check the telemetry/rejected topic."
+
+      # The scrape itself fails: the ingestor is down or unreachable.
+      - alert: IngestorDown
+        expr: up{job="ingestor"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Prometheus cannot scrape the ingestor"
+          description: "The ingestor's /metrics endpoint has not answered for 1 minute."

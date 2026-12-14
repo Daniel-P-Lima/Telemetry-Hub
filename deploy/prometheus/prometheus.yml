@@ -1,0 +1,25 @@
+# Prometheus configuration for local development (NFR-04).
+# Reference: https://prometheus.io/docs/prometheus/latest/configuration/configuration/
+
+global:
+  # How often to scrape every target and evaluate the alerting rules.
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+# Paths are relative to this file.
+rule_files:
+  - alerts.yml
+
+scrape_configs:
+  # The ingestor runs on the host (npm run start:dev), not in Compose, so the
+  # container reaches it through host.docker.internal (see extra_hosts in
+  # docker-compose.yml). The port is INGESTOR_PORT from deploy/.env.
+  # The job name becomes the `job="ingestor"` label on every series.
+  - job_name: ingestor
+    static_configs:
+      - targets: ["host.docker.internal:3001"]
+
+  # Prometheus' own metrics, useful to check that scraping works at all.
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]

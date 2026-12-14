@@ -1,6 +1,7 @@
 volumes:
-  timescaledb: 
+  timescaledb:
     external: false
+  prometheus:
 
 services:
     timescaledb:
@@ -41,6 +42,26 @@ services:
             retries: 6
             start_period: 10s
 
+    # Scrapes the ingestor's /metrics and evaluates the alerting rules (NFR-04).
+    # UI: http://localhost:${PROMETHEUS_PORT}
+    prometheus:
+        image: prom/prometheus:v3.17.0
+        restart: unless-stopped
+        ports:
+        - ${PROMETHEUS_PORT}:9090
+        volumes:
+        - ./prometheus:/etc/prometheus:ro
+        - prometheus:/prometheus
+        # The ingestor runs on the host. Docker Desktop defines this name;
+        # on Linux it must be mapped to the host's gateway explicitly.
+        extra_hosts:
+        - "host.docker.internal:host-gateway"
+        healthcheck:
+            test: ["CMD", "wget", "-qO-", "http://localhost:9090/-/healthy"]
+            interval: 10s
+            timeout: 3s
+            retries: 5
+            start_period: 10s
 
     api:
         build:
