@@ -44,7 +44,7 @@ jobs:
     # Real TimescaleDB for integration tests (ADR-002).
     services:
       timescaledb:
-        image: timescale/timescaledb:latest-pg17
+        image: timescale/timescaledb:latest-pg18
         env:
           POSTGRES_USER: telemetry
           POSTGRES_PASSWORD: telemetry
