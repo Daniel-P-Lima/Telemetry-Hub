@@ -6,11 +6,13 @@ NestJS service that consumes readings from the MQTT broker, validates payloads, 
 
 ## Metrics
 
-The ingestor is a hybrid Nest app: the MQTT consumer runs as a connected microservice, and an HTTP server on `INGESTOR_PORT` (default `3000`, set in `deploy/.env`) serves `GET /metrics` in the Prometheus text format (NFR-04).
+The ingestor is a hybrid Nest app: the MQTT consumer runs as a connected microservice, and an HTTP server on `INGESTOR_PORT` (default `3001`, set in `deploy/.env`) serves `GET /metrics` in the Prometheus text format (NFR-04). Port 3000 belongs to the API.
 
 ```bash
-curl -i localhost:3000/metrics
+curl -i localhost:3001/metrics
 ```
+
+The Prometheus service in Docker Compose scrapes this endpoint and alerts on rejected readings: see [deploy/README.md](../../deploy/README.md#prometheus).
 
 | Metric | Type | Description |
 | --- | --- | --- |

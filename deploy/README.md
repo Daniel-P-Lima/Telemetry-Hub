@@ -1,6 +1,6 @@
 # Deploy
 
-Docker Compose setup and configuration for the local stack: Mosquitto, TimescaleDB, Prometheus and Grafana (both will be added later).
+Docker Compose setup and configuration for the local stack: Mosquitto, TimescaleDB, Prometheus and Grafana (to be added later).
 
 All commands below run from the repository root.
 
@@ -35,7 +35,7 @@ Check that every service reports `healthy`:
 docker compose -f deploy/docker-compose.yml ps
 ```
 
-Mosquitto is healthy after about 10 seconds. TimescaleDB can take up to a minute.
+Mosquitto and Prometheus are healthy after about 10 seconds. TimescaleDB can take up to a minute.
 
 Follow the logs of one service:
 
@@ -58,7 +58,7 @@ Remove the containers. The data is kept:
 docker compose -f deploy/docker-compose.yml down
 ```
 
-Remove the containers **and delete the TimescaleDB data**:
+Remove the containers **and delete the TimescaleDB and Prometheus data**:
 
 ```bash
 docker compose -f deploy/docker-compose.yml down -v
@@ -75,6 +75,26 @@ Changes to `deploy/mosquitto/config/mosquitto.conf` or `passwd` need a restart:
 ```bash
 docker compose -f deploy/docker-compose.yml restart mosquitto
 ```
+
+The same goes for `deploy/prometheus/`. Check the files before restarting:
+
+```bash
+docker run --rm --entrypoint promtool -v "$(pwd)/deploy/prometheus:/etc/prometheus:ro" \
+  prom/prometheus:v3.17.0 check config /etc/prometheus/prometheus.yml
+docker compose -f deploy/docker-compose.yml restart prometheus
+```
+
+## Prometheus
+
+Prometheus scrapes the ingestor's `GET /metrics` every 15 seconds and evaluates the alerting rules in `deploy/prometheus/alerts.yml`. Its UI is at `http://localhost:<PROMETHEUS_PORT>` (9090 in `.env.example`).
+
+The ingestor runs on the host (`npm run start:dev -w @telemetry-hub/ingestor`), not in Compose, so Prometheus reaches it at `host.docker.internal:3001`. The port in `deploy/prometheus/prometheus.yml` must match `INGESTOR_PORT`.
+
+- **Status → Target health:** the `ingestor` job must be `UP`. When it is `DOWN`, the error column says why: usually the ingestor is not running or listens on another port.
+- **Query:** try `sum by (reason) (rate(ingest_rejected_total[5m]))` for rejections per second.
+- **Alerts:** `ReadingsBeingRejected` (more than 0.1 rejections/s for 2 minutes) and `IngestorDown` (scrape failing for 1 minute). There is no Alertmanager yet, so a firing alert shows here but notifies nobody.
+
+`rate()` needs at least two scrapes that see the counter increase. A counter that appears for the first time with a value of 5 shows a rate of 0 until it changes again.
 
 ## Troubleshooting
 
