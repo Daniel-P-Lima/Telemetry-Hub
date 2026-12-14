@@ -75,3 +75,37 @@ Changes to `deploy/mosquitto/config/mosquitto.conf` or `passwd` need a restart:
 ```bash
 docker compose -f deploy/docker-compose.yml restart mosquitto
 ```
+
+## Troubleshooting
+
+### A client connects but talks to the wrong server
+
+**Symptoms:**
+
+- The ingestor connects to MQTT but never receives readings.
+- Prisma fails with `P1000: Authentication failed` although the password in `deploy/.env` is right.
+
+**Cause:** a service installed directly on the machine, such as Mosquitto or PostgreSQL running as a Windows service, listens on the same port as the container. Connections to `localhost` reach that local service instead of the container. Docker can still publish the port, so nothing fails at startup.
+
+**Diagnose:** check which processes listen on the port.
+
+```powershell
+# Windows
+Get-NetTCPConnection -LocalPort 1883 -State Listen   # or 5432
+Get-Service *mosquitto*, *postgres*
+```
+
+```bash
+# Linux and macOS
+sudo lsof -i :1883   # or :5432
+```
+
+Two more checks tell you whether a client really reached the container:
+
+- A connected MQTT subscriber shows up in `docker compose logs mosquitto` and stays connected.
+- `docker exec <container> netstat -tn` lists the open connections inside the container.
+
+**Fix:** choose one of these.
+
+- Stop the local service and set it to start manually, for example `Stop-Service mosquitto` and `Set-Service mosquitto -StartupType Manual` in an administrator PowerShell.
+- Keep the local service and publish the container on another port. Change `MQTT_MOSQUITTO_PORT` or `POSTGRES_PORT` in `deploy/.env`, update `MQTT_URL` or `DATABASE_URL` to match, and run `up -d` again.
