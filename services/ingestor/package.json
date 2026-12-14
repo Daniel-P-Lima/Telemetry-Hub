@@ -20,8 +20,11 @@
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts"
   },
   "dependencies": {
+    "@nestjs/common": "^12.6.3",
     "@nestjs/config": "^12.1.1",
+    "@nestjs/core": "^12.6.3",
     "@nestjs/microservices": "^12.6.3",
+    "@nestjs/platform-express": "^12.6.3",
     "@telemetry-hub/shared": "^0.0.0",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
