@@ -1,8 +1,15 @@
 import { Module } from '@nestjs/common';
 import { createObserveModule } from '@nestjs/observe';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { ClientsModule, Transport } from '@nestjs/microservices';
 import { ReadingsController } from './readings/readings.controller.js';
 import { LoggerModule } from 'nestjs-pino';
+import {
+  MQTT_PUBLISHER,
+  RejectedPublisher,
+} from './rejection/rejected-publisher.js';
+import { RawJsonSerializer } from './rejection/raw-json.serializer.js';
+import { IngestMetrics } from './metrics/ingest-metrics.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -12,6 +19,24 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       envFilePath: '../../deploy/.env',
     }),
     LoggerModule.forRoot(),
+    // A second MQTT connection, used to publish. The one created in main.ts
+    // belongs to the microservice server and only subscribes.
+    ClientsModule.registerAsync([
+      {
+        name: MQTT_PUBLISHER,
+        imports: [ConfigModule],
+        inject: [ConfigService],
+        useFactory: (config: ConfigService) => ({
+          transport: Transport.MQTT,
+          options: {
+            url: config.get<string>('MQTT_URL'),
+            username: config.get<string>('MQTT_USER'),
+            password: config.get<string>('MQTT_PASSWORD'),
+            serializer: new RawJsonSerializer(),
+          },
+        }),
+      },
+    ]),
     // Distributed tracing, auto-correlated logs, request/job metrics, error
     // telemetry, alarms, and more — out of the box. Sign up at https://observe.nestjs.com,
     // then run `npx @nestjs/observe link` to write your key pair into .env.
@@ -22,5 +47,6 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     }),
   ],
   controllers: [ReadingsController],
+  providers: [RejectedPublisher, IngestMetrics],
 })
 export class AppModule {}

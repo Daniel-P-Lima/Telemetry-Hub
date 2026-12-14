@@ -1,27 +1,110 @@
+import 'reflect-metadata';
 import { MqttContext } from '@nestjs/microservices';
-import { ReadingsController } from './readings.controller.js';
 import { PinoLogger } from 'nestjs-pino';
-describe('ReadingsController', () => {
-  it('logs the reading with topic and payload as fields', () => {
-    const logger = {
+import { ReadingsController } from './readings.controller.js';
+import { RejectedPublisher } from '../rejection/rejected-publisher.js';
+import { IngestMetrics } from '../metrics/ingest-metrics.js';
+
+// Builds a fresh set of mocks. Called in beforeEach so that call counts
+// recorded by vi.fn() never leak from one test into the next.
+function createMocks() {
+  return {
+    logger: {
       setContext: vi.fn(),
       info: vi.fn(),
-    } satisfies Partial<PinoLogger>;
+      warn: vi.fn(),
+      error: vi.fn(),
+    } satisfies Partial<PinoLogger>,
+    publisher: {
+      publish: vi.fn(),
+    } satisfies Partial<RejectedPublisher>,
+    metrics: {
+      incrementRejected: vi.fn(),
+    } satisfies Partial<IngestMetrics>,
+  };
+}
 
-    const controller = new ReadingsController(logger as unknown as PinoLogger);
-    const payload = {
-      x: 1,
-    };
-    const topic = 'telemetry/dev1/readings';
-    const context = new MqttContext([topic, {}]);
+describe('ReadingsController', () => {
+  const topic = 'telemetry/dev1/readings';
+  const context = new MqttContext([topic, {}]);
 
-    controller.handleReading(payload, context);
-    expect(logger.info).toHaveBeenCalledWith(
-      {
-        data: payload,
-        topic: topic,
-      },
+  const validPayload = {
+    version: 1,
+    device_id: 'dev1',
+    ts: 1_700_000_000_000,
+    seq: 3,
+    temperature_c: 35.3,
+    humidity_pct: 45,
+    power_w: 44,
+  };
+
+  // The real payload has no device_id key at all, which is different from
+  // having it set to undefined.
+  const { device_id: _omitted, ...withoutDeviceId } = validPayload;
+
+  let mocks: ReturnType<typeof createMocks>;
+  let controller: ReadingsController;
+
+  beforeEach(() => {
+    mocks = createMocks();
+    controller = new ReadingsController(
+      mocks.logger as unknown as PinoLogger,
+      mocks.publisher as unknown as RejectedPublisher,
+      mocks.metrics as unknown as IngestMetrics,
+    );
+  });
+
+  it('logs the reading with topic and payload as fields', () => {
+    controller.handleReading(validPayload, context);
+
+    expect(mocks.logger.info).toHaveBeenCalledWith(
+      { data: validPayload, topic },
       'reading received',
+    );
+  });
+
+  it('does not reject a valid reading', () => {
+    controller.handleReading(validPayload, context);
+
+    expect(mocks.publisher.publish).not.toHaveBeenCalled();
+    expect(mocks.metrics.incrementRejected).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    // Missing or bad identity
+    ['without device_id', withoutDeviceId],
+    ['with an empty device_id', { ...validPayload, device_id: '' }],
+    ['with a numeric device_id', { ...validPayload, device_id: 42 }],
+    // Values that fail a validation rule
+    ['with humidity above 100', { ...validPayload, humidity_pct: 150 }],
+    ['with an unsupported version', { ...validPayload, version: 2 }],
+    [
+      'with a non-numeric temperature',
+      { ...validPayload, temperature_c: 'hot' },
+    ],
+    // Not an object at all (e.g. the body was not valid JSON)
+    ['that is a plain string', 'hello'],
+    ['that is null', null],
+    ['that is an array', [validPayload]],
+    ['that is an empty object', {}],
+  ])('rejects a reading %s', (_label, payload) => {
+    // Rejecting must never crash the handler, or ingestion would stop.
+    expect(() => controller.handleReading(payload, context)).not.toThrow();
+
+    // The original topic and payload are forwarded untouched, with a reason
+    // and at least one detail. Their exact text is not asserted: it is an
+    // implementation detail.
+    expect(mocks.publisher.publish).toHaveBeenCalledOnce();
+    expect(mocks.publisher.publish).toHaveBeenCalledWith({
+      originalTopic: topic,
+      payload,
+      reason: expect.any(String),
+      details: expect.arrayContaining([expect.any(String)]),
+    });
+
+    expect(mocks.metrics.incrementRejected).toHaveBeenCalledOnce();
+    expect(mocks.metrics.incrementRejected).toHaveBeenCalledWith(
+      expect.any(String),
     );
   });
 });
