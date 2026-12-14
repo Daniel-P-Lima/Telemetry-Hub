@@ -8,6 +8,9 @@
     "services/*",
     "web"
   ],
+  "overrides": {
+    "effect": "^3.22.1"
+  },
   "engines": {
     "node": ">=22"
   },
