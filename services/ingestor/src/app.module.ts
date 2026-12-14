@@ -10,6 +10,7 @@ import {
 } from './rejection/rejected-publisher.js';
 import { RawJsonSerializer } from './rejection/raw-json.serializer.js';
 import { IngestMetrics } from './metrics/ingest-metrics.js';
+import { MetricsController } from './metrics/metrics.controller.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -46,7 +47,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       serviceId: 'ingestor',
     }),
   ],
-  controllers: [ReadingsController],
+  controllers: [ReadingsController, MetricsController],
   providers: [RejectedPublisher, IngestMetrics],
 })
 export class AppModule {}
