@@ -9,6 +9,12 @@
 #   3. ingestor and api
 #   4. simulator, once the ingestor is subscribed; web
 #
+# Images: the five services built from this repository have both `build:`
+# and `image:`. `up --build` builds them here and tags them with that name;
+# a server runs `docker compose pull` instead and gets the images the Images
+# workflow published to ghcr.io (see deploy/aws/README.md). IMAGE_TAG picks a
+# commit (sha-abc1234) instead of the latest one.
+#
 # Ports: only web is reachable from other machines. The database, the broker
 # and Prometheus are published on 127.0.0.1, for tools running on this
 # machine (`npm run start:dev`, Prisma, the simulator), and stay closed to
@@ -105,6 +111,7 @@ services:
     build:
       context: ..
       dockerfile: packages/db/Dockerfile
+    image: ${IMAGE_PREFIX:-ghcr.io/daniel-p-lima/telemetry-hub}-migrate:${IMAGE_TAG:-latest}
     environment:
       DATABASE_URL: *database-url
     depends_on:
@@ -115,6 +122,7 @@ services:
     build:
       context: ..
       dockerfile: services/ingestor/Dockerfile
+    image: ${IMAGE_PREFIX:-ghcr.io/daniel-p-lima/telemetry-hub}-ingestor:${IMAGE_TAG:-latest}
     restart: unless-stopped
     environment:
       <<: *mqtt
@@ -138,6 +146,7 @@ services:
     build:
       context: ..
       dockerfile: services/api/Dockerfile
+    image: ${IMAGE_PREFIX:-ghcr.io/daniel-p-lima/telemetry-hub}-api:${IMAGE_TAG:-latest}
     restart: unless-stopped
     environment:
       DATABASE_URL: *database-url
@@ -158,6 +167,7 @@ services:
     build:
       context: ..
       dockerfile: web/Dockerfile
+    image: ${IMAGE_PREFIX:-ghcr.io/daniel-p-lima/telemetry-hub}-web:${IMAGE_TAG:-latest}
     restart: unless-stopped
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:-:80}
@@ -178,6 +188,7 @@ services:
     build:
       context: ..
       dockerfile: services/simulator/Dockerfile
+    image: ${IMAGE_PREFIX:-ghcr.io/daniel-p-lima/telemetry-hub}-simulator:${IMAGE_TAG:-latest}
     restart: unless-stopped
     environment:
       <<: *mqtt
