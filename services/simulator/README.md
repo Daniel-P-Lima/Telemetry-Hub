@@ -2,12 +2,27 @@
 
 Node.js CLI that simulates a fleet of virtual cold rooms publishing readings over MQTT (FR-11). Used to test the pipeline without the firmware, for the demo, and for load testing.
 
-## Run it against the local broker
+## In Docker Compose
 
-1. Start Mosquitto (see [deploy/README.md](../../deploy/README.md)):
+`docker compose -f deploy/docker-compose.yml up -d` already runs it, with 20 rooms (`SIM_DEVICES`), a reading every 10 s (`SIM_INTERVAL`), and the doors of `sim-003` and `sim-011` open. See [deploy/README.md](../../deploy/README.md).
+
+The image works on its own too: options after the image name replace the default `--devices 5 --interval 10s`.
+
+```bash
+docker build -f services/simulator/Dockerfile -t telemetry-hub/simulator .
+docker run --rm -e MQTT_URL=mqtt://host.docker.internal:1883 -e MQTT_USER=... -e MQTT_PASSWORD=... \
+  telemetry-hub/simulator --devices 50 --interval 1s
+```
+
+## Run it from the repository
+
+Stop the simulator container first, or both publish for the same rooms.
+
+1. Start the broker (see [deploy/README.md](../../deploy/README.md)):
 
    ```bash
-   docker compose -f deploy/docker-compose.yml up -d mosquitto
+   docker compose -f deploy/docker-compose.yml up -d
+   docker compose -f deploy/docker-compose.yml stop simulator
    ```
 
 2. Make sure `deploy/.env` has `MQTT_URL` (for example `mqtt://localhost:1883`), `MQTT_USER` and `MQTT_PASSWORD`. The simulator reads that file; variables already set in the environment win.
@@ -29,7 +44,7 @@ Node.js CLI that simulates a fleet of virtual cold rooms publishing readings ove
 4. Check that readings arrive:
 
    ```bash
-   docker exec mosquitto mosquitto_sub -h localhost -u <MQTT_USER> -P <MQTT_PASSWORD> -t 'telemetry/+/readings' -v
+   docker compose -f deploy/docker-compose.yml exec mosquitto mosquitto_sub -u <MQTT_USER> -P <MQTT_PASSWORD> -t 'telemetry/+/readings' -v
    ```
 
 Stop it with Ctrl+C: it waits for the broker to acknowledge the messages in flight (QoS 1) before exiting.

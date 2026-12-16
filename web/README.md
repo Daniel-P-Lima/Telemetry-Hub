@@ -50,7 +50,7 @@ The browser always calls the API under `/api`, on the same origin as the page:
 | Environment | Who forwards `/api/*` to the API |
 | --- | --- |
 | `npm run dev` | The Vite dev server (`server.proxy` in `vite.config.ts`), to `http://localhost:3000` |
-| Production | The reverse proxy (Caddy, #26) |
+| Docker Compose | Caddy, in the `web` image: `web/Dockerfile` builds the app and `web/Caddyfile` serves it and forwards `/api` |
 
 The API sees `/devices`, not `/api/devices`: the prefix is removed on the way. Because the page and the API share an origin, the API needs no CORS.
 

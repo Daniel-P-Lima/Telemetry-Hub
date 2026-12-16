@@ -41,28 +41,34 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
-    # Real TimescaleDB for integration tests (ADR-002).
-    services:
-      timescaledb:
-        image: timescale/timescaledb:latest-pg18
-        env:
-          POSTGRES_USER: telemetry
-          POSTGRES_PASSWORD: telemetry
-          POSTGRES_DB: telemetry_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U telemetry -d telemetry_test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-
     env:
       DATABASE_URL: postgresql://telemetry:telemetry@localhost:5432/telemetry_test
       CI: true
+      # Secrets cannot be read in `if:`, environment variables can.
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
 
     steps:
       - uses: actions/checkout@v4
+
+      # See the compose job.
+      - name: Log in to Docker Hub
+        if: env.DOCKERHUB_USERNAME != ''
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # Real TimescaleDB for integration tests (ADR-002). Started here rather
+      # than as a job `services:` container, because those are pulled before
+      # the first step, so before the login above. It boots while npm
+      # installs; "Wait for TimescaleDB" below waits for it.
+      - name: Start TimescaleDB
+        run: |
+          docker run -d --name timescaledb -p 5432:5432 \
+            -e POSTGRES_USER=telemetry -e POSTGRES_PASSWORD=telemetry -e POSTGRES_DB=telemetry_test \
+            --health-cmd "pg_isready -U telemetry -d telemetry_test" \
+            --health-interval 2s --health-timeout 5s --health-retries 30 \
+            timescale/timescaledb:latest-pg18
 
       - uses: actions/setup-node@v4
         with:
@@ -92,6 +98,15 @@ jobs:
       - name: Type check
         run: npm run typecheck --if-present
 
+      - name: Wait for TimescaleDB
+        run: |
+          for attempt in $(seq 1 60); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' timescaledb)" = healthy ] && exit 0
+            sleep 2
+          done
+          docker logs timescaledb
+          exit 1
+
       - name: Apply database migrations
         run: npm run db:migrate --if-present
 
@@ -106,7 +121,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: coverage
-          path: "**/coverage/lcov.info"
+          path: '**/coverage/lcov.info'
           if-no-files-found: ignore
           retention-days: 7
 
@@ -160,21 +175,73 @@ jobs:
           token: ${{ secrets.WOKWI_CLI_TOKEN }}
           path: firmware
           timeout: 30000
-          expect_text: "telemetry: published"
+          expect_text: 'telemetry: published'
 
-  # Makes sure the local environment definition is always valid (NFR-07).
+  # Builds every image and runs the whole pipeline, as the demo does (NFR-07):
+  # it passes when live readings reach the dashboard's address through Caddy.
   compose:
-    name: Docker Compose — validate
+    name: Docker Compose — build and smoke test
     needs: detect
     if: needs.detect.outputs.compose == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: deploy
+    env:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
     steps:
       - uses: actions/checkout@v4
-      - name: Validate compose file
+
+      # Pulls without login share an anonymous quota and an anonymous token
+      # service, and both have failed on GitHub's runners. With the
+      # DOCKERHUB_USERNAME and DOCKERHUB_TOKEN secrets set, pulls use that
+      # account instead. Without them the step is skipped and pulls stay
+      # anonymous.
+      - name: Log in to Docker Hub
+        if: env.DOCKERHUB_USERNAME != ''
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # Throwaway values: this stack lives only as long as the job.
+      - name: Create deploy/.env
         run: |
-          [ -f .env.example ] && cp .env.example .env || true
-          docker compose -f deploy/docker-compose.yml config --quiet
+          cat > .env <<'EOF'
+          POSTGRES_PASSWORD=ci-postgres
+          POSTGRES_DB=telemetry
+          MQTT_USER=ci
+          MQTT_PASSWORD=ci-mqtt
+          EOF
+
+      - name: Validate compose file
+        run: docker compose config --quiet
+
+      - name: Build and start the stack
+        run: docker compose up -d --build
+
+      - name: Wait until every room is online
+        run: |
+          for attempt in $(seq 1 60); do
+            online=$(curl -sf http://localhost/api/devices | jq '[.[] | select(.online)] | length' || echo 0)
+            echo "online rooms: $online"
+            [ "$online" -ge 20 ] && exit 0
+            sleep 3
+          done
+          echo "The rooms did not come online within 3 minutes."
+          exit 1
+
+      - name: Receive a live reading over SSE
+        # The stream never ends: grep stops at the first reading, which cuts
+        # curl off. `|| true` keeps that from failing the step (Actions runs
+        # bash with pipefail), so grep's result alone decides.
+        run: |
+          { timeout 30 curl -sN http://localhost/api/readings/stream || true; } | grep -m1 "event: reading"
+
+      - name: Show logs
+        if: failure()
+        run: docker compose logs --no-color --tail=80
 
   # Single status to require in branch protection.
   # Passes when every job either succeeded or was skipped.

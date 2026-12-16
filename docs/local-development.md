@@ -8,7 +8,29 @@ simulator ──MQTT──► Mosquitto ──► ingestor ──► TimescaleDB
 
 All commands run from the repository root. In PowerShell, use `npm.cmd` instead of `npm` whenever a command passes flags after `--`, because PowerShell removes the `--` separator.
 
-## 1. First-time setup
+There are two ways to run it:
+
+| | When | What runs where |
+| --- | --- | --- |
+| **A. Everything in Docker** | To see the demo, or check that the images work | Every service in Compose, the dashboard at `http://localhost` |
+| **B. One service on the host** | To change a service with hot reload and a debugger | Compose for the rest, that service with `npm run start:dev` |
+
+## A. Everything in Docker
+
+1. Create `deploy/.env` from `deploy/.env.example` and fill in the passwords.
+2. Start everything:
+
+   ```bash
+   docker compose -f deploy/docker-compose.yml up -d --build
+   ```
+
+3. Open `http://localhost`.
+
+That is the whole setup. [deploy/README.md](../deploy/README.md) explains each service, the ports and how to stop it all.
+
+## B. One service on the host
+
+### First-time setup
 
 1. Install the dependencies:
 
@@ -16,17 +38,9 @@ All commands run from the repository root. In PowerShell, use `npm.cmd` instead 
    npm install
    ```
 
-2. Create `deploy/.env` and the Mosquitto password file, as described in [deploy/README.md](../deploy/README.md#first-time-setup).
+2. Create `deploy/.env` from `deploy/.env.example`. Prisma and the services on the host use `DATABASE_URL` and `MQTT_URL`, which point to `localhost`.
 
-3. Start Docker, then create the tables and register the demo devices `sim-001` to `sim-020`:
-
-   ```bash
-   docker compose -f deploy/docker-compose.yml up -d
-   npm run db:migrate -w @telemetry-hub/db
-   npm run db:seed -w @telemetry-hub/db
-   ```
-
-4. Build the shared packages that the services import:
+3. Build the shared packages that the services import:
 
    ```bash
    npm run build -w @telemetry-hub/shared
@@ -35,72 +49,85 @@ All commands run from the repository root. In PowerShell, use `npm.cmd` instead 
 
    Build them again after you change `packages/shared` or `packages/db`.
 
-## 2. Run everything
+### Run
 
-Start Docker if it is not already running (`docker compose -f deploy/docker-compose.yml up -d`), then open one terminal per process:
+Start the stack, then stop the container of the service you work on. **Never run the same service in a container and on the host at once.** Two ingestors would both store and announce every reading.
 
-| Terminal | Command | Ready when |
+| To work on | Stop | Then run on the host |
 | --- | --- | --- |
-| Ingestor | `npm run start:dev -w @telemetry-hub/ingestor` | It logs that it is connected to MQTT |
-| API | `npm run start:dev -w @telemetry-hub/api` | It listens on port 3000 |
-| Dashboard | `npm run dev -w @telemetry-hub/web` | Vite serves `http://localhost:5173` |
-| Simulator | `npm.cmd run simulate -w @telemetry-hub/simulator -- --devices 14 --interval 5s --door-open sim-003 --door-open sim-011` | It logs the readings it publishes |
+| The dashboard | `web` | `npm run dev -w @telemetry-hub/web`, then open `http://localhost:5173` |
+| The API | `api web` | `npm run start:dev -w @telemetry-hub/api` and `npm run dev -w @telemetry-hub/web` |
+| The ingestor | `ingestor` | `npm run start:dev -w @telemetry-hub/ingestor` |
+| The simulator | `simulator` | `npm.cmd run simulate -w @telemetry-hub/simulator -- --devices 5 --interval 5s` |
 
-Open `http://localhost:5173`. Within a few seconds:
+For example, to work on the API:
 
-- The status shows **Live**.
-- `sim-001` to `sim-014` turn blue.
-- `sim-003` and `sim-011`, with their doors open, turn red when they pass 8 °C.
-- `sim-015` to `sim-020` stay striped (**No signal**), because nothing publishes for them.
+```bash
+docker compose -f deploy/docker-compose.yml up -d
+docker compose -f deploy/docker-compose.yml stop api web
+npm run start:dev -w @telemetry-hub/api
+```
+
+The `web` container is stopped too, because Caddy only reaches the API container. Run the dashboard with Vite (`npm run dev -w @telemetry-hub/web`), which forwards `/api` to `localhost:3000`.
+
+When you are done, start the containers again with `docker compose -f deploy/docker-compose.yml up -d`.
 
 **Without the simulator, every room shows No signal.** A room is online only if a reading arrived in the last 60 seconds. The devices are in the database, but nothing is sending their readings.
 
-## 3. Things to try
+## Things to try
 
 | Do this | Expect |
 | --- | --- |
-| Stop the simulator (Ctrl+C) and wait about a minute | The rooms turn to **No signal** one by one (the 60 s rule) |
-| Stop the API | Within 40 s the status changes from **Live** to **Reconnecting** |
-| Start the API again | **Live** again, with the rooms and the chart reloaded |
+| `docker compose -f deploy/docker-compose.yml stop simulator`, then wait about a minute | The rooms turn to **No signal** one by one (the 60 s rule) |
+| `docker compose -f deploy/docker-compose.yml stop api` | Within 40 s the status changes from **Live** to **Reconnecting** |
+| `docker compose -f deploy/docker-compose.yml start api` | **Live** again, with the rooms and the chart reloaded |
 | Select a red room | The detail says what to do, and the chart shows the red band above 8 °C |
 
-## 4. When nothing shows up: find where the reading stops
+## When nothing shows up: find where the reading stops
 
 Check each step of the pipeline in order. The first step that shows nothing is where the problem is.
 
-1. **Does the reading reach the broker?**
+1. **Are the containers up?**
 
    ```bash
-   docker exec mosquitto mosquitto_sub -h localhost -u <MQTT_USER> -P <MQTT_PASSWORD> -t 'telemetry/+/readings' -v
+   docker compose -f deploy/docker-compose.yml ps -a
    ```
 
-   If nothing appears, check the simulator's log and the MQTT credentials in `deploy/.env`.
+   A service that keeps restarting, or `migrate` with an exit code other than 0, has the cause in its log: `docker compose -f deploy/docker-compose.yml logs <service>`.
 
-2. **Does the ingestor store it?**
+2. **Does the reading reach the broker?**
+
+   ```bash
+   docker compose -f deploy/docker-compose.yml exec mosquitto mosquitto_sub -u <MQTT_USER> -P <MQTT_PASSWORD> -t 'telemetry/+/readings' -v
+   ```
+
+   If nothing appears, read the simulator's log.
+
+3. **Does the ingestor store it?**
    - Read the ingestor's log.
-   - Its metrics at `http://localhost:3001/metrics` count accepted and rejected readings.
+   - Its metrics count stored and rejected readings. Look them up in Prometheus (`http://localhost:9090`), or at `http://localhost:3001/metrics` when the ingestor runs on the host.
 
-   A reading from a device that is not in the database is rejected: run the seed, or use a `--prefix` the seed registered.
+   A reading from a device that is not in the database is rejected. The `migrate` service registers `sim-001` to `sim-020`.
 
-3. **Does the API see it?**
-   - Open `http://localhost:3000/devices`. Each device's `lastReading.receivedAt` should be a few seconds old.
+4. **Does the API see it?**
+   - Open `http://localhost/api/devices`, or `http://localhost:3000/devices` when the API runs on the host. Each device's `lastReading.receivedAt` should be a few seconds old.
    - For the live stream:
 
      ```bash
-     curl -N http://localhost:3000/readings/stream
+     curl -N http://localhost/api/readings/stream
      ```
 
      `curl.exe` on Windows. The stream never ends; that is expected.
 
-4. **Does the browser get it?**
+5. **Does the browser get it?**
    - In DevTools, open **Network** and select the `stream` request.
    - Its **EventStream** tab lists each `reading` and `ping` event as it arrives.
 
-If a client connects but never receives anything, another program may be listening on the same port. See [Troubleshooting](../deploy/README.md#troubleshooting).
+If a client on the host connects but never receives anything, another program may be listening on the same port. See [Troubleshooting](../deploy/README.md#troubleshooting).
 
-## 5. Automated tests
+## Automated tests
 
-Some tests are **integration tests** that need TimescaleDB running with the migrations applied (step 1). The others run anywhere.
+Some tests are **integration tests**: they need TimescaleDB running with the migrations applied. The `migrate` service applies them when Compose starts. The others run anywhere.
 
 | Workspace | Command | Needs the database |
 | --- | --- | --- |
@@ -121,3 +148,5 @@ npm run build
 ```
 
 The integration tests create their own data and clean it up, so they can run while the stack is running. They do not need the API, the ingestor or the simulator.
+
+CI also builds every image and runs the whole stack. It passes when all 20 rooms are online and a live reading arrives through Caddy. Locally, the equivalent is option A followed by a look at the dashboard.
