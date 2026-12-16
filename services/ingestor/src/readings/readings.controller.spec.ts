@@ -4,6 +4,7 @@ import { PinoLogger } from 'nestjs-pino';
 import { ReadingsController } from './readings.controller.js';
 import { RejectedPublisher } from '../rejection/rejected-publisher.js';
 import { IngestMetrics } from '../metrics/ingest-metrics.js';
+import { ReadingQueue } from './reading-queue.js';
 
 // Builds a fresh set of mocks. Called in beforeEach so that call counts
 // recorded by vi.fn() never leak from one test into the next.
@@ -12,6 +13,7 @@ function createMocks() {
     logger: {
       setContext: vi.fn(),
       info: vi.fn(),
+      debug: vi.fn(),
       warn: vi.fn(),
       error: vi.fn(),
     } satisfies Partial<PinoLogger>,
@@ -21,6 +23,9 @@ function createMocks() {
     metrics: {
       incrementRejected: vi.fn(),
     } satisfies Partial<IngestMetrics>,
+    queue: {
+      enqueue: vi.fn(),
+    } satisfies Partial<ReadingQueue>,
   };
 }
 
@@ -51,16 +56,27 @@ describe('ReadingsController', () => {
       mocks.logger as unknown as PinoLogger,
       mocks.publisher as unknown as RejectedPublisher,
       mocks.metrics as unknown as IngestMetrics,
+      mocks.queue as unknown as ReadingQueue,
     );
   });
 
   it('logs the reading with topic and payload as fields', () => {
     controller.handleReading(validPayload, context);
 
-    expect(mocks.logger.info).toHaveBeenCalledWith(
+    expect(mocks.logger.debug).toHaveBeenCalledWith(
       { data: validPayload, topic },
       'reading received',
     );
+  });
+
+  it('queues a valid reading for storage, with its topic', () => {
+    controller.handleReading(validPayload, context);
+
+    expect(mocks.queue.enqueue).toHaveBeenCalledOnce();
+    expect(mocks.queue.enqueue).toHaveBeenCalledWith({
+      reading: expect.objectContaining(validPayload),
+      topic,
+    });
   });
 
   it('does not reject a valid reading', () => {
@@ -102,6 +118,7 @@ describe('ReadingsController', () => {
       details: expect.arrayContaining([expect.any(String)]),
     });
 
+    expect(mocks.queue.enqueue).not.toHaveBeenCalled();
     expect(mocks.metrics.incrementRejected).toHaveBeenCalledOnce();
     expect(mocks.metrics.incrementRejected).toHaveBeenCalledWith(
       expect.any(String),

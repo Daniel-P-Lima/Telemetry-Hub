@@ -9,6 +9,9 @@ async function bootstrap() {
     bufferLogs: true,
   });
   app.useLogger(app.get(Logger));
+  // Run onModuleDestroy / onApplicationShutdown on SIGTERM (docker stop) and
+  // Ctrl+C, so the last batch of readings is written before exiting.
+  app.enableShutdownHooks();
 
   app.connectMicroservice<MicroserviceOptions>({
     transport: Transport.MQTT,

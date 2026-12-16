@@ -21,7 +21,14 @@ const deviceId = `test-device-${suffix}`;
 const TS = new Date('2026-12-14T12:00:00.123Z');
 
 function aReading(seq: number, ts: Date = TS) {
-  return { deviceId, ts, seq, temperatureC: 4.1, humidityPct: 87.5, powerW: 120.25 };
+  return {
+    deviceId,
+    ts,
+    seq,
+    temperatureC: 4.1,
+    humidityPct: 87.5,
+    powerW: 120.25,
+  };
 }
 
 beforeAll(async () => {
@@ -56,7 +63,9 @@ describe('readings table', () => {
 
     await prisma.reading.create({ data: reading });
     const stored = await prisma.reading.findUnique({
-      where: { deviceId_ts_seq: { deviceId, ts: reading.ts, seq: reading.seq } },
+      where: {
+        deviceId_ts_seq: { deviceId, ts: reading.ts, seq: reading.seq },
+      },
     });
 
     expect(stored).toMatchObject(reading);
@@ -66,8 +75,14 @@ describe('readings table', () => {
   it('stores a repeated reading only once (FR-04)', async () => {
     const reading = aReading(2);
 
-    const first = await prisma.reading.createMany({ data: [reading], skipDuplicates: true });
-    const second = await prisma.reading.createMany({ data: [reading], skipDuplicates: true });
+    const first = await prisma.reading.createMany({
+      data: [reading],
+      skipDuplicates: true,
+    });
+    const second = await prisma.reading.createMany({
+      data: [reading],
+      skipDuplicates: true,
+    });
 
     expect(first.count).toBe(1);
     expect(second.count).toBe(0);
@@ -78,7 +93,9 @@ describe('readings table', () => {
     const reading = aReading(3);
     await prisma.reading.create({ data: reading });
 
-    await expect(prisma.reading.create({ data: reading })).rejects.toMatchObject({
+    await expect(
+      prisma.reading.create({ data: reading }),
+    ).rejects.toMatchObject({
       code: 'P2002',
     });
   });
@@ -87,7 +104,10 @@ describe('readings table', () => {
     const beforeReboot = aReading(4);
     const afterReboot = aReading(4, new Date(TS.getTime() + 60_000));
 
-    await prisma.reading.createMany({ data: [beforeReboot, afterReboot], skipDuplicates: true });
+    await prisma.reading.createMany({
+      data: [beforeReboot, afterReboot],
+      skipDuplicates: true,
+    });
 
     expect(await prisma.reading.count({ where: { deviceId, seq: 4 } })).toBe(2);
   });
@@ -95,7 +115,9 @@ describe('readings table', () => {
   it('rejects a reading from an unregistered device (P2003, ADR-0003)', async () => {
     const reading = { ...aReading(5), deviceId: `unknown-${suffix}` };
 
-    await expect(prisma.reading.create({ data: reading })).rejects.toMatchObject({
+    await expect(
+      prisma.reading.create({ data: reading }),
+    ).rejects.toMatchObject({
       code: 'P2003',
     });
   });

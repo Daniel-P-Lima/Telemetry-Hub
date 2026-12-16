@@ -75,10 +75,13 @@ jobs:
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
 
-      # Other workspaces import the compiled shared package, so build it
-      # before type checking and testing them.
-      - name: Build shared package
-        run: npm run build -w @telemetry-hub/shared
+      # Other workspaces import the compiled shared and db packages, so build
+      # them before type checking and testing them. The db build also runs
+      # `prisma generate`.
+      - name: Build shared packages
+        run: |
+          npm run build -w @telemetry-hub/shared
+          npm run build -w @telemetry-hub/db
 
       - name: Lint
         run: npm run lint --if-present

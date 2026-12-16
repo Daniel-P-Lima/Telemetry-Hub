@@ -55,6 +55,7 @@ Run them from the repository root with `-w @telemetry-hub/db`.
 | `generate` | `prisma generate` | Regenerate the client after changing the schema |
 | `migrate:dev` | `prisma migrate dev` | Create and apply a new migration locally |
 | `db:migrate` | `prisma migrate deploy` | Apply existing migrations only; CI runs this one |
+| `db:seed` | `node dist/src/seed-cli.js` | Register the demo store `DEMO-01` and devices `sim-001` to `sim-020`, which the simulator uses. Safe to run again |
 | `build` | `prisma generate && tsc` | Compile the package to `dist/` |
 | `typecheck` | `prisma generate && tsc --noEmit` | Type check the package and its tests |
 | `test` / `test:cov` | `vitest run` | Run the integration tests |

@@ -6,11 +6,19 @@ import { TelemetryPayloadV1Dto } from '@telemetry-hub/shared';
  * Why a reading was rejected. Kept to a small, fixed set because it is used
  * as the `reason` label of `ingest_rejected_total`.
  */
-export type RejectionReason = 'not_an_object' | 'validation_failed';
+export type RejectionReason =
+  | 'not_an_object'
+  | 'validation_failed'
+  // The payload is valid but its device is not registered (ADR-003).
+  | 'unknown_device';
 
 export type ValidationResult =
   | { ok: true; reading: TelemetryPayloadV1Dto }
-  | { ok: false; reason: RejectionReason; details: string[] };
+  | {
+      ok: false;
+      reason: Exclude<RejectionReason, 'unknown_device'>;
+      details: string[];
+    };
 
 /**
  * Checks an incoming MQTT payload against {@link TelemetryPayloadV1Dto}.
