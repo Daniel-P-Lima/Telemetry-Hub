@@ -34,7 +34,7 @@ describe('DeviceCard', () => {
     expect(card.text()).toContain('88%');
     expect(card.text()).toContain('350 W');
     expect(card.find('[data-test="status"]').text()).toBe('Online');
-    expect(card.text()).toContain('12 s ago');
+    expect(card.text()).toContain('Updated 12 s ago');
     expect(card.classes()).not.toContain('hot');
   });
 
@@ -52,13 +52,14 @@ describe('DeviceCard', () => {
 
     expect(card.classes()).toContain('offline');
     expect(card.find('[data-test="status"]').text()).toBe('Offline');
+    expect(card.text()).toContain('Last reading 12 s ago');
   });
 
   it('shows a device without readings', () => {
     const card = mountCard(device({ lastReading: null, lastSeenAt: null }));
 
     expect(card.text()).toContain('No readings yet');
-    expect(card.text()).toContain('never');
+    expect(card.find('[data-test="temperature"]').exists()).toBe(false);
   });
 
   it('emits select with its id when clicked', async () => {

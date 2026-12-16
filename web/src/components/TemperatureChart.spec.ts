@@ -140,12 +140,38 @@ describe('TemperatureChart', () => {
     expect(temps()).toEqual([9]);
   });
 
+  it.each([
+    ['a cold room', [3, 5.6], 9],
+    ['a warm room', [4, 11.7], 13],
+  ])(
+    'tints only the range above 8 °C for %s',
+    async (_case, temps, expectedTop) => {
+      fetchHistoryMock.mockResolvedValue(history('sim-001', temps));
+      const { wrapper } = mountChart();
+      await flushPromises();
+
+      const option = wrapper
+        .findComponent({ name: 'VChart' })
+        .props('option') as {
+        yAxis: { max: number };
+        series: {
+          markArea: { data: [{ yAxis: number }, { yAxis: number }][] };
+        }[];
+      };
+      expect(option.yAxis.max).toBe(expectedTop);
+      expect(option.series[0]!.markArea.data[0]).toEqual([
+        { yAxis: 8 },
+        { yAxis: expectedTop },
+      ]);
+    },
+  );
+
   it('shows an error when the history fails', async () => {
     fetchHistoryMock.mockRejectedValue(new Error('GET failed: 500'));
     const { wrapper } = mountChart();
     await flushPromises();
 
-    expect(wrapper.text()).toContain('Could not load the history');
+    expect(wrapper.text()).toContain('The last hour could not be loaded');
   });
 
   it('stops listening when removed', async () => {

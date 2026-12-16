@@ -1,9 +1,11 @@
 import {
   applyReading,
+  fleetHeadline,
   formatAgo,
   fromSummary,
   isHot,
   isOnline,
+  scalePosition,
   type DeviceState,
 } from './fleet';
 import type { DeviceSummary, LiveReading } from './types';
@@ -116,6 +118,51 @@ describe('isHot', () => {
 
   it('is false without readings', () => {
     expect(isHot({ ...summary, lastReading: null })).toBe(false);
+  });
+});
+
+describe('fleetHeadline', () => {
+  const room = (n: number, temperatureC: number): DeviceSummary => ({
+    ...summary,
+    id: `sim-${n}`,
+    name: `Cold room ${n}`,
+    lastReading: { ...summary.lastReading!, temperatureC },
+  });
+
+  it.each([
+    ['no rooms', [], 'No cold rooms registered yet'],
+    ['one cold room', [room(1, 4)], 'The cold room is at or below 8 °C'],
+    [
+      'all cold',
+      [room(1, 4), room(2, 5)],
+      'All 2 cold rooms are at or below 8 °C',
+    ],
+    ['one warm', [room(1, 4), room(3, 11)], 'Cold room 3 is above 8 °C'],
+    [
+      'three warm',
+      [room(1, 9), room(2, 9), room(3, 9)],
+      '3 rooms are above 8 °C: Cold room 1, Cold room 2 and Cold room 3',
+    ],
+    [
+      'five warm',
+      [1, 2, 3, 4, 5].map((n) => room(n, 9)),
+      '5 rooms are above 8 °C: Cold room 1, Cold room 2, Cold room 3 and 2 more',
+    ],
+  ])('%s', (_case, devices, expected) => {
+    expect(fleetHeadline(devices)).toBe(expected);
+  });
+});
+
+describe('scalePosition', () => {
+  it.each([
+    [0, 0],
+    [6, 0.5],
+    [8, 2 / 3],
+    [12, 1],
+    [-3, 0],
+    [20, 1],
+  ])('%s °C → %s', (temperature, expected) => {
+    expect(scalePosition(temperature)).toBeCloseTo(expected);
   });
 });
 

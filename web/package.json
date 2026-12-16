@@ -15,6 +15,7 @@
     "test:cov": "vitest run --coverage"
   },
   "dependencies": {
+    "@fontsource-variable/archivo": "^5.3.1",
     "echarts": "^6.1.0",
     "vue": "^3.5.47",
     "vue-echarts": "^8.4.0"

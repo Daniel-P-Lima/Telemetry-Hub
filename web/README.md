@@ -2,9 +2,26 @@
 
 Vue 3 + TypeScript dashboard for the cold rooms, built with Vite and ECharts (FR-06, FR-08).
 
-- A grid of cards, one per cold room: temperature, humidity, power, online/offline, and when it was last heard from. A card turns red above 8 °C.
-- Selecting a card shows its temperature chart: the last hour from the history endpoint, then every new reading from the live stream. A red dashed line marks 8 °C. A gap of more than 60 s without readings shows as a break in the line.
-- A badge shows the live stream's state: `Live`, `Connecting…` or `Reconnecting…`.
+- The headline answers the operator's question in one sentence: "All 20 cold rooms are at or below 8 °C", or names the rooms above it.
+- One tile per cold room: temperature, humidity, power, online/offline, and when it was last heard from. Each tile has a 0–12 °C scale with the 8 °C limit marked. A room above the limit turns red.
+- Selecting a tile shows its temperature chart: the last hour from the history endpoint, then every new reading from the live stream. The range above 8 °C is tinted red. A gap of more than 60 s without readings shows as a break in the line. The page opens on the first warm room, or on the first room if none is warm.
+- A label shows the live stream's state: `Live`, `Connecting` or `Reconnecting`.
+
+## Design
+
+The page is for a supermarket operator whose main job is to spot a warm room quickly, so one element carries the design: the **temperature scale** on each tile. It shows where the room sits against the 8 °C limit before you read any number. The rest of the page stays quiet.
+
+| Token | Value | Use |
+| --- | --- | --- |
+| Frost | `#e9eff2` | Page background |
+| Ink | `#16242e` | Text, the scale marker |
+| Glacier | `#2f7fa3` | Safe range, chart line |
+| Alarm | `#c8322b` | Above 8 °C, the only loud colour |
+| Signal | `#2e8a57` | Online, live |
+
+- **Type:** one family, Archivo (self-hosted with `@fontsource-variable/archivo`). Readings use its condensed width and a heavy weight, like a cold-room controller's display. Interface text uses the normal width.
+- **Layout:** the rooms form one panel with hairline dividers, and the selected room's chart stays pinned beside it on wide screens. On phones the rooms go two per row, with the chart below.
+- ECharts draws on a canvas and cannot read CSS variables, so `TemperatureChart.vue` repeats the palette in `COLORS`. Keep both in step.
 
 ## Running locally
 

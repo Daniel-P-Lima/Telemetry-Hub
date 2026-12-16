@@ -66,6 +66,39 @@ export function isHot(device: DeviceSummary): boolean {
   );
 }
 
+/**
+ * The sentence at the top of the page: the answer to "is any room warm?".
+ * Names up to three warm rooms, then counts the rest.
+ */
+export function fleetHeadline(devices: DeviceSummary[]): string {
+  if (devices.length === 0) return 'No cold rooms registered yet';
+  const hot = devices.filter(isHot).map((d) => d.name);
+  if (hot.length === 0) {
+    return devices.length === 1
+      ? `The cold room is at or below ${HOT_THRESHOLD_C} °C`
+      : `All ${devices.length} cold rooms are at or below ${HOT_THRESHOLD_C} °C`;
+  }
+  if (hot.length === 1) return `${hot[0]} is above ${HOT_THRESHOLD_C} °C`;
+
+  const named = hot.slice(0, 3);
+  const rest = hot.length - named.length;
+  const list =
+    rest > 0
+      ? `${named.join(', ')} and ${rest} more`
+      : `${named.slice(0, -1).join(', ')} and ${named.at(-1)}`;
+  return `${hot.length} rooms are above ${HOT_THRESHOLD_C} °C: ${list}`;
+}
+
+/** Range of the temperature scale drawn on each card, in °C. */
+export const SCALE_MIN_C = 0;
+export const SCALE_MAX_C = 12;
+
+/** Where a temperature sits on the card's scale, from 0 (left) to 1 (right), clamped. */
+export function scalePosition(temperatureC: number): number {
+  const position = (temperatureC - SCALE_MIN_C) / (SCALE_MAX_C - SCALE_MIN_C);
+  return Math.min(1, Math.max(0, position));
+}
+
 /** "just now", "12 s ago", "3 min ago", "2 h ago", or "never". */
 export function formatAgo(lastSeenAt: number | null, now: number): string {
   if (lastSeenAt === null) return 'never';

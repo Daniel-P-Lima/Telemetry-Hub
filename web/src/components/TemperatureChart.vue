@@ -4,6 +4,7 @@ import { use } from 'echarts/core';
 import { LineChart } from 'echarts/charts';
 import {
   GridComponent,
+  MarkAreaComponent,
   MarkLineComponent,
   TooltipComponent,
 } from 'echarts/components';
@@ -27,8 +28,21 @@ use([
   GridComponent,
   TooltipComponent,
   MarkLineComponent,
+  MarkAreaComponent,
   CanvasRenderer,
 ]);
+
+// ECharts draws on a canvas and cannot read CSS variables: these repeat the
+// palette in style.css.
+const COLORS = {
+  ink: '#16242e',
+  steel: '#5e717c',
+  line: '#cfdae0',
+  glacier: '#2f7fa3',
+  alarm: '#c8322b',
+  alarmSoft: 'rgba(200, 50, 43, 0.08)',
+};
+const FONT = "'Archivo Variable', Arial, sans-serif";
 
 const props = defineProps<{
   deviceId: string;
@@ -93,21 +107,36 @@ watch(
   { immediate: true },
 );
 
+// Top of the y axis: above the warmest point and never below the limit, so
+// the 8 °C line is always in view. The red band uses it too: in markArea,
+// 'max' would mean the data's maximum, which is below the limit when the
+// room stays cold, and the band would cover safe temperatures.
+const axisTop = computed(() => {
+  const warmest = Math.max(HOT_THRESHOLD_C, ...points.value.map(([, t]) => t));
+  return Math.ceil(warmest + 1);
+});
+
 const option = computed(() => ({
   animation: false,
-  grid: { left: 48, right: 24, top: 24, bottom: 32 },
+  textStyle: { fontFamily: FONT, color: COLORS.steel },
+  grid: { left: 36, right: 16, top: 16, bottom: 28 },
   tooltip: {
     trigger: 'axis',
     valueFormatter: (value: number) => `${value.toFixed(1)} °C`,
+    textStyle: { fontFamily: FONT, color: COLORS.ink },
   },
-  xAxis: { type: 'time' },
+  xAxis: {
+    type: 'time',
+    axisLine: { lineStyle: { color: COLORS.line } },
+    axisLabel: { color: COLORS.steel, hideOverlap: true },
+    splitLine: { show: false },
+  },
   yAxis: {
     type: 'value',
-    name: '°C',
     scale: true,
-    // Keep the 8 °C line in view even when the room is cold.
-    max: (extent: { max: number }) =>
-      Math.ceil(Math.max(extent.max, HOT_THRESHOLD_C) + 1),
+    max: axisTop.value,
+    axisLabel: { color: COLORS.steel, formatter: '{value}°' },
+    splitLine: { lineStyle: { color: COLORS.line, opacity: 0.6 } },
   },
   series: [
     {
@@ -115,13 +144,25 @@ const option = computed(() => ({
       type: 'line',
       data: breakGaps(points.value),
       showSymbol: false,
-      lineStyle: { width: 2, color: '#3b82f6' },
-      itemStyle: { color: '#3b82f6' },
+      lineStyle: { width: 2, color: COLORS.glacier },
+      itemStyle: { color: COLORS.glacier },
+      // Everything above the limit is tinted, so time spent too warm shows
+      // as line inside the red band.
+      markArea: {
+        silent: true,
+        itemStyle: { color: COLORS.alarmSoft },
+        data: [[{ yAxis: HOT_THRESHOLD_C }, { yAxis: axisTop.value }]],
+      },
       markLine: {
         symbol: 'none',
         silent: true,
-        lineStyle: { color: '#ef4444', type: 'dashed' },
-        label: { formatter: `${HOT_THRESHOLD_C} °C`, color: '#ef4444' },
+        lineStyle: { color: COLORS.alarm, type: 'solid', width: 1 },
+        label: {
+          formatter: `${HOT_THRESHOLD_C} °C limit`,
+          position: 'insideEndTop',
+          color: COLORS.alarm,
+          fontFamily: FONT,
+        },
         data: [{ yAxis: HOT_THRESHOLD_C }],
       },
     },
@@ -131,42 +172,52 @@ const option = computed(() => ({
 
 <template>
   <section class="chart-panel" data-test="chart">
-    <header>
-      <h2>{{ deviceName }}</h2>
-      <span class="hint">Temperature · last hour · live</span>
-    </header>
-    <p v-if="error" class="error">Could not load the history: {{ error }}</p>
-    <p v-else-if="!loading && points.length === 0" class="hint">
-      No readings in the last hour.
+    <h2>{{ deviceName }}</h2>
+    <p class="hint">
+      Temperature over the last hour. New readings appear as they arrive.
     </p>
-    <VChart class="chart" :option="option" :loading="loading" autoresize />
+    <p v-if="error" class="error">
+      The last hour could not be loaded ({{ error }}). New readings still
+      appear.
+    </p>
+    <p v-else-if="!loading && points.length === 0" class="hint">
+      This room sent no readings in the last hour.
+    </p>
+    <VChart
+      class="chart"
+      :option="option"
+      :loading="loading"
+      :loading-options="{ text: '', color: COLORS.glacier }"
+      autoresize
+    />
   </section>
 </template>
 
 <style scoped>
 .chart-panel {
-  padding: 1rem 1.25rem;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--surface);
-}
-header {
-  display: flex;
-  align-items: baseline;
-  gap: 0.75rem;
+  padding: 1.1rem 1.25rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
 }
 h2 {
   margin: 0;
-  font-size: 1.1rem;
+  font-size: var(--step-1);
+  font-weight: 700;
+  font-stretch: 85%;
 }
 .hint {
-  color: var(--muted);
-  font-size: 0.85rem;
+  margin: 0.2rem 0 0;
+  font-size: var(--step--1);
+  color: var(--steel);
 }
 .error {
-  color: var(--danger);
+  margin: 0.5rem 0 0;
+  font-size: var(--step--1);
+  color: var(--alarm);
 }
 .chart {
-  height: 320px;
+  height: 340px;
+  margin-top: 0.75rem;
 }
 </style>
