@@ -14,6 +14,8 @@ export default defineConfig({
     coverage: {
       // Measure our code, not the generated Prisma client.
       include: ['src/**/*.ts'],
+      // The CLI wrapper only reads the environment and calls seedDemo.
+      exclude: ['src/seed-cli.ts'],
     },
   },
 });

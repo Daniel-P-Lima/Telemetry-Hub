@@ -11,6 +11,9 @@ import {
 import { RawJsonSerializer } from './rejection/raw-json.serializer.js';
 import { IngestMetrics } from './metrics/ingest-metrics.js';
 import { MetricsController } from './metrics/metrics.controller.js';
+import { Database } from './database/database.js';
+import { ReadingQueue } from './readings/reading-queue.js';
+import { ReadingWriter } from './readings/reading-writer.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -48,6 +51,12 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     }),
   ],
   controllers: [ReadingsController, MetricsController],
-  providers: [RejectedPublisher, IngestMetrics],
+  providers: [
+    RejectedPublisher,
+    IngestMetrics,
+    Database,
+    ReadingWriter,
+    ReadingQueue,
+  ],
 })
 export class AppModule {}

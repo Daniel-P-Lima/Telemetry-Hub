@@ -1,8 +1,39 @@
 # Ingestor
 
-NestJS service that consumes readings from the MQTT broker, validates payloads, deduplicates by `device_id + seq`, writes batches to TimescaleDB and fires a PostgreSQL `NOTIFY` for live updates.
+NestJS service that consumes readings from the MQTT broker, validates payloads, writes them in batches to TimescaleDB, skipping duplicates, and fires a PostgreSQL `NOTIFY` for live updates.
 
-> Planned for Sprint 1.
+## Pipeline
+
+```
+MQTT telemetry/+/readings
+  → ReadingsController   validate (RF-03); invalid → telemetry/rejected
+  → ReadingQueue         batch: 500 readings or 500 ms, whichever comes first
+  → ReadingWriter        unknown device → telemetry/rejected (ADR-003)
+                         INSERT ... ON CONFLICT DO NOTHING (ADR-004)
+                         pg_notify('readings', <reading JSON>) per reading
+```
+
+- **Batching:** one `INSERT` of many rows is far cheaper than one per reading. The 500 ms limit keeps a lone reading from waiting long, so the dashboard still updates within 2 s (FR-06).
+- **Unknown devices:** the writer checks the device ids of each batch with one query and remembers the ones that exist. Readings from unregistered devices are rejected with `reason: unknown_device` instead of failing the whole batch on the foreign key.
+- **Duplicates:** a redelivered QoS 1 message hits the primary key `(device_id, ts, seq)` and is skipped.
+- **Live updates:** the API runs `LISTEN readings` and receives every stored reading as the same JSON the device published. A `NOTIFY` payload is limited to 8000 bytes, so each reading is a separate notification, all sent in one query.
+- **Shutdown:** on Ctrl+C or `docker stop`, the queue writes its last batch before the database connection closes.
+
+If a batch fails (for example, the database is down), it is logged as `failed to store batch` and dropped: the broker already considers those messages delivered.
+
+## Running locally
+
+The database needs the migrations and the demo devices, otherwise every reading is rejected as `unknown_device`:
+
+```bash
+npm run db:migrate -w @telemetry-hub/db
+npm run db:seed -w @telemetry-hub/db          # registers sim-001 to sim-020
+npm run build -w @telemetry-hub/shared
+npm run build -w @telemetry-hub/db
+npm run start:dev -w @telemetry-hub/ingestor
+```
+
+`DATABASE_URL`, `MQTT_URL`, `MQTT_USER` and `MQTT_PASSWORD` come from `deploy/.env`.
 
 ## Metrics
 
@@ -16,7 +47,14 @@ The Prometheus service in Docker Compose scrapes this endpoint and alerts on rej
 
 | Metric | Type | Description |
 | --- | --- | --- |
-| `ingest_rejected_total{reason}` | counter | Readings rejected and republished to `telemetry/rejected`. `reason` is `not_an_object` or `validation_failed`. |
+| `ingest_rejected_total{reason}` | counter | Readings rejected and republished to `telemetry/rejected`. `reason` is `not_an_object`, `validation_failed` or `unknown_device`. |
+| `ingest_stored_total` | counter | Readings written to the database. |
+| `ingest_duplicates_total` | counter | Readings skipped because they were already stored (FR-04). |
+| `ingest_batch_duration_seconds` | histogram | Time to store one batch, including the `NOTIFY`. |
 | `process_*`, `nodejs_*` | various | Default prom-client metrics: CPU, memory, heap, event-loop lag, GC, active handles. |
 
 A labelled counter has no sample line until it is first incremented, so `ingest_rejected_total` shows only its `# HELP` and `# TYPE` lines until a reading is rejected.
+
+## Tests
+
+`npm test -w @telemetry-hub/ingestor` runs the unit tests and `reading-writer.integration.spec.ts`, which needs TimescaleDB with the migrations applied (see [packages/db/README.md](../../packages/db/README.md#tests)).

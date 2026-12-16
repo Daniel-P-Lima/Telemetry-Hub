@@ -4,6 +4,7 @@ import { PrismaClient } from '../generated/prisma/client.js';
 // Re-exports the generated client, the model types (Store, Device, Reading)
 // and the Prisma namespace, so services import everything from one place.
 export * from '../generated/prisma/client.js';
+export * from './seed.js';
 
 /**
  * Creates a Prisma client that talks to Postgres through the `pg` driver

@@ -3,6 +3,7 @@ import { Payload, Ctx, MqttContext, EventPattern } from '@nestjs/microservices';
 import { PinoLogger } from 'nestjs-pino';
 import { RejectedPublisher } from '../rejection/rejected-publisher.js';
 import { IngestMetrics } from '../metrics/ingest-metrics.js';
+import { ReadingQueue } from './reading-queue.js';
 import { validateReading } from './validate-reading.js';
 
 @Controller()
@@ -11,6 +12,7 @@ export class ReadingsController {
     private readonly logger: PinoLogger,
     private readonly rejectedPublisher: RejectedPublisher,
     private readonly metrics: IngestMetrics,
+    private readonly queue: ReadingQueue,
   ) {
     this.logger.setContext(ReadingsController.name);
   }
@@ -37,6 +39,9 @@ export class ReadingsController {
       return;
     }
 
-    this.logger.info({ topic, data }, 'reading received');
+    // debug, not info: at thousands of readings per second (NFR-01), one info
+    // line per reading would drown the logs. Stored counts are on /metrics.
+    this.logger.debug({ topic, data }, 'reading received');
+    this.queue.enqueue({ reading: result.reading, topic });
   }
 }

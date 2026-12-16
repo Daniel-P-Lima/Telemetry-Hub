@@ -18,6 +18,9 @@ export class TelemetryPayloadV1Dto implements TelemetryPayloadV1 {
 
   @IsInt()
   @Min(0)
+  // readings.seq is a PostgreSQL integer: a larger value would make the whole
+  // batch fail on insert instead of rejecting only this reading.
+  @Max(2_147_483_647)
   seq!: number;
 
   @IsNumber()
