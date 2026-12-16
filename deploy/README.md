@@ -6,7 +6,7 @@ Docker Compose runs the whole pipeline: Mosquitto, TimescaleDB, the migrations a
 simulator ─MQTT─► mosquitto ─► ingestor ─► timescaledb ─NOTIFY─► api ─► web (Caddy) ─► browser
 ```
 
-All commands below run from the repository root.
+All commands below run from the repository root. To run the demo on a server, see [aws/README.md](aws/README.md): there the images come from ghcr.io instead of being built.
 
 ## Start
 
