@@ -1,0 +1,51 @@
+/* Archivo, self-hosted by Vite (no request to a font service). This file
+   carries both axes: weight (100-900) and width (62-125%), so the readings
+   can be condensed like a refrigeration controller's display. */
+@import '@fontsource-variable/archivo/wdth.css';
+
+:root {
+  /* Palette: cold-storage equipment, with one alarm colour. */
+  --frost: #e9eff2; /* page */
+  --panel: #f7fafb; /* room tiles, chart */
+  --line: #cfdae0; /* dividers between tiles */
+  --ink: #16242e; /* text, scale marker */
+  --steel: #5e717c; /* secondary text */
+  --glacier: #2f7fa3; /* safe range, chart line */
+  --glacier-soft: #cfe3ec;
+  --alarm: #c8322b; /* above 8 °C */
+  --alarm-soft: #f7e3e1;
+  --signal: #2e8a57; /* online, live */
+  --amber: #b4690e; /* reconnecting */
+
+  --font: 'Archivo Variable', 'Arial Narrow', Arial, sans-serif;
+
+  /* Type scale (ratio about 1.25). */
+  --step--1: 0.8125rem;
+  --step-0: 1rem;
+  --step-1: 1.25rem;
+  --step-2: 1.5625rem;
+  --step-3: 2.4rem;
+
+  color-scheme: light;
+  font-family: var(--font);
+  font-size: 100%;
+  line-height: 1.45;
+  color: var(--ink);
+  background: var(--frost);
+  font-variant-numeric: tabular-nums;
+}
+
+body {
+  margin: 0;
+}
+
+:focus-visible {
+  outline: 2px solid var(--glacier);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}

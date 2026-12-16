@@ -70,24 +70,14 @@ telemetry-hub/
 
 ## Getting started
 
-> Planned for the end of Sprint 0. These commands describe the target developer experience.
-
 **Requirements:** Docker with Compose, Node.js 22+, and (for the firmware) Rust plus the Wokwi VS Code extension.
 
-```bash
-git clone https://github.com/Daniel-P-Lima/Telemetry-Hub.git
-cd Telemetry-Hub
-cp .env.example .env
-docker compose -f deploy/docker-compose.yml up -d
-```
+[docs/local-development.md](docs/local-development.md) explains how to:
 
-Start the fleet simulator:
-
-```bash
-npm run simulate -- --devices 50 --interval 10s
-```
-
-Then open the dashboard at `http://localhost:5173`.
+- set up the stack the first time;
+- run the whole pipeline (broker, database, ingestor, API, dashboard and simulator);
+- find where a reading stops when nothing shows up;
+- run the automated tests of each part.
 
 ## Requirements and targets
 
