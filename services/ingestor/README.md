@@ -23,11 +23,16 @@ If a batch fails (for example, the database is down), it is logged as `failed to
 
 ## Running locally
 
-The database needs the migrations and the demo devices, otherwise every reading is rejected as `unknown_device`:
+Docker Compose runs the ingestor with the rest of the pipeline (`services/ingestor/Dockerfile`, see [deploy/README.md](../../deploy/README.md)). To run it on the host instead, with hot reload, stop its container first: two ingestors would both store and announce every reading.
 
 ```bash
-npm run db:migrate -w @telemetry-hub/db
-npm run db:seed -w @telemetry-hub/db          # registers sim-001 to sim-020
+docker compose -f deploy/docker-compose.yml up -d
+docker compose -f deploy/docker-compose.yml stop ingestor
+```
+
+The `migrate` service has already applied the migrations and registered the demo devices; without them every reading is rejected as `unknown_device`. Then:
+
+```bash
 npm run build -w @telemetry-hub/shared
 npm run build -w @telemetry-hub/db
 npm run start:dev -w @telemetry-hub/ingestor

@@ -101,11 +101,15 @@ Returns `{ "status": "ok" }`.
 
 ## Running locally
 
-The API needs the database from `deploy/` with the migrations applied (see [packages/db](../../packages/db/README.md)). It reads `DATABASE_URL` from `deploy/.env`.
+Docker Compose runs the API with the rest of the pipeline (`services/api/Dockerfile`); the dashboard reaches it at `http://localhost/api`. See [deploy/README.md](../../deploy/README.md).
+
+To run it on the host instead, with hot reload, stop its container and the `web` container, then start the dashboard with Vite (`npm run dev -w @telemetry-hub/web`), which forwards `/api` to port 3000. The API reads `DATABASE_URL` from `deploy/.env`.
 
 From the repository root:
 
 ```bash
+docker compose -f deploy/docker-compose.yml up -d
+docker compose -f deploy/docker-compose.yml stop api web
 npm install
 npm run build -w @telemetry-hub/shared
 npm run build -w @telemetry-hub/db
