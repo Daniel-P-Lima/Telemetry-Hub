@@ -122,7 +122,10 @@ const option = computed(() => ({
   grid: { left: 36, right: 16, top: 16, bottom: 28 },
   tooltip: {
     trigger: 'axis',
-    valueFormatter: (value: number) => `${value.toFixed(1)} °C`,
+    // The pointer can rest on a gap, where breakGaps put a null. A throw here
+    // happens inside ECharts' render and leaves the chart unable to update.
+    valueFormatter: (value: unknown) =>
+      typeof value === 'number' ? `${value.toFixed(1)} °C` : 'No reading',
     textStyle: { fontFamily: FONT, color: COLORS.ink },
   },
   xAxis: {

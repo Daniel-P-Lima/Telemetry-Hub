@@ -166,6 +166,20 @@ describe('TemperatureChart', () => {
     },
   );
 
+  it('formats the tooltip value, including the null of a gap', async () => {
+    fetchHistoryMock.mockResolvedValue(history('sim-001', [4]));
+    const { wrapper } = mountChart();
+    await flushPromises();
+
+    const { tooltip } = wrapper
+      .findComponent({ name: 'VChart' })
+      .props('option') as {
+      tooltip: { valueFormatter: (value: unknown) => string };
+    };
+    expect(tooltip.valueFormatter(4.26)).toBe('4.3 °C');
+    expect(tooltip.valueFormatter(null)).toBe('No reading');
+  });
+
   it('shows an error when the history fails', async () => {
     fetchHistoryMock.mockRejectedValue(new Error('GET failed: 500'));
     const { wrapper } = mountChart();
