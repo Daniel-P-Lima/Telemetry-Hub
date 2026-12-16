@@ -1,0 +1,31 @@
+# Caddy configuration of the web image: the dashboard and, under /api, the API.
+# Reference: https://caddyserver.com/docs/caddyfile
+#
+# The browser only ever talks to Caddy, so the API needs no CORS and the
+# dashboard needs no API address at build time.
+
+# The address Caddy serves, from the SITE_ADDRESS environment variable.
+# ":80", the default, is plain HTTP for any host name. Set it to a domain
+# (for example demo.example.com) and Caddy gets and renews an HTTPS
+# certificate on its own; ports 80 and 443 must then reach it.
+{$SITE_ADDRESS::80} {
+	# handle_path strips the prefix: /api/devices reaches the API as /devices.
+	# Caddy sends each event of a text/event-stream response (the live SSE
+	# stream) as soon as it gets it, without buffering.
+	handle_path /api/* {
+		reverse_proxy api:3000
+	}
+
+	handle {
+		root * /srv
+		encode zstd gzip
+
+		# Vite puts a content hash in these file names, so a new build gets
+		# new names and the browser may keep the old ones forever.
+		header /assets/* Cache-Control "public, max-age=31536000, immutable"
+
+		# A single-page app: a path that is not a file gets index.html.
+		try_files {path} /index.html
+		file_server
+	}
+}
