@@ -73,7 +73,7 @@ Every image builds from the repository root, because the services import `packag
 
   `services/api/Dockerfile` explains each step. [`docker/prune-manifests.mjs`](docker/prune-manifests.mjs) explains why `npm ci --omit=dev` is not enough in a workspaces monorepo.
 - **Web:** compiles the Vue app, then copies only the static files into a Caddy image, with no Node.js inside. [`web/Caddyfile`](../web/Caddyfile) serves them and forwards `/api/*` to the API without the prefix. Caddy passes the SSE stream through without buffering.
-- **Migrate:** keeps the dev dependencies, because `prisma migrate deploy` is the Prisma CLI. It runs for a few seconds and exits.
+- **Migrate:** the same three stages, except that the `deps` stage keeps two dev dependencies of `packages/db`. These are the Prisma CLI, which `prisma migrate deploy` runs, and `dotenv`, which `prisma.config.ts` imports. The script's `--keep-dev` option does this. It runs for a few seconds and exits.
 
 After changing code, rebuild and restart what changed:
 

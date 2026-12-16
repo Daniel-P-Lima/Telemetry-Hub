@@ -70,7 +70,7 @@ The browser needs one origin for the static dashboard and the API (no CORS), and
 - **One machine, no redundancy.** If the instance stops, the demo stops. That is acceptable for a demo, and the readings survive in the `timescaledb` volume.
 - **The Dockerfiles list every workspace's `package.json`.** npm needs them to check the lockfile. A new workspace means one more line in each Dockerfile, or `npm ci` fails.
 - **Developing a service on the host means stopping its container first.** Otherwise two copies consume the same readings. Prometheus scrapes only the container.
-- **The migrate image is large** (about 1.8 GB), because the Prisma CLI is a dev dependency. It only runs for a few seconds.
+- **The migrate image is the largest one** (668 MB, down from 1.85 GB with the whole monorepo's dependencies). It carries the Prisma CLI, which brings its engines and the embedded database of `prisma dev`, for a job of a few seconds.
 - **The database password must be URL-safe**, because Compose builds `DATABASE_URL` from it.
 
 ## References
