@@ -72,8 +72,15 @@ export function isHot(device: DeviceSummary): boolean {
  */
 export function fleetHeadline(devices: DeviceSummary[]): string {
   if (devices.length === 0) return 'No cold rooms registered yet';
-  const hot = devices.filter(isHot).map((d) => d.name);
+  const hot = devices
+    .filter((d) => roomStatus(d) === 'warm')
+    .map((d) => d.name);
   if (hot.length === 0) {
+    // A silent room's temperature is unknown: do not claim it is fine.
+    const silent = devices.filter((d) => roomStatus(d) === 'offline').length;
+    if (silent > 0) {
+      return `No room is above ${HOT_THRESHOLD_C} °C, but ${silent} ${silent === 1 ? 'room has' : 'rooms have'} no signal`;
+    }
     return devices.length === 1
       ? `The cold room is at or below ${HOT_THRESHOLD_C} °C`
       : `All ${devices.length} cold rooms are at or below ${HOT_THRESHOLD_C} °C`;
@@ -89,14 +96,40 @@ export function fleetHeadline(devices: DeviceSummary[]): string {
   return `${hot.length} rooms are above ${HOT_THRESHOLD_C} °C: ${list}`;
 }
 
-/** Range of the temperature scale drawn on each card, in °C. */
-export const SCALE_MIN_C = 0;
-export const SCALE_MAX_C = 12;
+/**
+ * What the operator needs to know about a room, in one word:
+ * - ok: reporting and at or below the limit
+ * - warm: reporting and above the limit
+ * - offline: silent for more than 60 s (its last reading may be stale)
+ * - waiting: registered but never sent a reading
+ */
+export type RoomStatus = 'ok' | 'warm' | 'offline' | 'waiting';
 
-/** Where a temperature sits on the card's scale, from 0 (left) to 1 (right), clamped. */
-export function scalePosition(temperatureC: number): number {
-  const position = (temperatureC - SCALE_MIN_C) / (SCALE_MAX_C - SCALE_MIN_C);
-  return Math.min(1, Math.max(0, position));
+export function roomStatus(device: DeviceSummary): RoomStatus {
+  if (!device.lastReading) return 'waiting';
+  // An old reading is not a fact about now, so no signal wins over warm.
+  if (!device.online) return 'offline';
+  return isHot(device) ? 'warm' : 'ok';
+}
+
+export function countByStatus(
+  devices: DeviceSummary[],
+): Record<RoomStatus, number> {
+  const counts = { ok: 0, warm: 0, offline: 0, waiting: 0 };
+  for (const device of devices) counts[roomStatus(device)]++;
+  return counts;
+}
+
+/**
+ * Background of a room on the map. Rooms at or below the limit go from a
+ * deeper ice blue (0 °C) to almost white (8 °C): the paler, the closer to
+ * the limit. Above it the tile is red (the tile handles that case).
+ */
+export function tileColor(temperatureC: number): string {
+  const k = Math.min(1, Math.max(0, temperatureC / HOT_THRESHOLD_C));
+  const mix = (cold: number, edge: number) =>
+    Math.round(cold + (edge - cold) * k);
+  return `rgb(${mix(176, 238)} ${mix(210, 243)} ${mix(226, 245)})`;
 }
 
 /** "just now", "12 s ago", "3 min ago", "2 h ago", or "never". */

@@ -171,11 +171,11 @@ const option = computed(() => ({
 </script>
 
 <template>
-  <section class="chart-panel" data-test="chart">
-    <h2>{{ deviceName }}</h2>
-    <p class="hint">
-      Temperature over the last hour. New readings appear as they arrive.
-    </p>
+  <figure class="chart-panel" data-test="chart">
+    <figcaption class="hint">
+      Last hour. The red band is above the limit. New readings appear as they
+      arrive.
+    </figcaption>
     <p v-if="error" class="error">
       The last hour could not be loaded ({{ error }}). New readings still
       appear.
@@ -190,24 +190,15 @@ const option = computed(() => ({
       :loading-options="{ text: '', color: COLORS.glacier }"
       autoresize
     />
-  </section>
+  </figure>
 </template>
 
 <style scoped>
 .chart-panel {
-  padding: 1.1rem 1.25rem 0.75rem;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--panel);
-}
-h2 {
   margin: 0;
-  font-size: var(--step-1);
-  font-weight: 700;
-  font-stretch: 85%;
 }
 .hint {
-  margin: 0.2rem 0 0;
+  margin: 0;
   font-size: var(--step--1);
   color: var(--steel);
 }
@@ -217,7 +208,7 @@ h2 {
   color: var(--alarm);
 }
 .chart {
-  height: 340px;
-  margin-top: 0.75rem;
+  height: 280px;
+  margin-top: 0.25rem;
 }
 </style>

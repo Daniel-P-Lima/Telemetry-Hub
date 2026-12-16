@@ -2,25 +2,29 @@
 
 Vue 3 + TypeScript dashboard for the cold rooms, built with Vite and ECharts (FR-06, FR-08).
 
-- The headline answers the operator's question in one sentence: "All 20 cold rooms are at or below 8 °C", or names the rooms above it.
-- One tile per cold room: temperature, humidity, power, online/offline, and when it was last heard from. Each tile has a 0–12 °C scale with the 8 °C limit marked. A room above the limit turns red.
-- Selecting a tile shows its temperature chart: the last hour from the history endpoint, then every new reading from the live stream. The range above 8 °C is tinted red. A gap of more than 60 s without readings shows as a break in the line. The page opens on the first warm room, or on the first room if none is warm.
+- The headline answers the operator's question in one sentence: it names the rooms above 8 °C, says when rooms have no signal, or says every room is cold enough.
+- Below it, a count of rooms per status, each with its icon: too warm, no signal, cold enough. The map uses the same icons and colours, so this line is also the map's legend.
+- The map: one square per cold room, with its status icon, its name and its temperature. Colder rooms are a deeper blue, rooms close to the limit are almost white, rooms above 8 °C are red, and rooms with no signal are striped.
+- Selecting a room shows its detail: what its status means and what to do, its temperature, a chart of the last hour (history, then live readings, with the range above 8 °C tinted red), humidity, power and the time of the last reading. The page opens on the first warm room. On narrow screens, selecting a room scrolls to its detail.
 - A label shows the live stream's state: `Live`, `Connecting` or `Reconnecting`.
 
 ## Design
 
-The page is for a supermarket operator whose main job is to spot a warm room quickly, so one element carries the design: the **temperature scale** on each tile. It shows where the room sits against the 8 °C limit before you read any number. The rest of the page stays quiet.
+The page is for a supermarket operator whose main job is to spot a warm room quickly and know what to do. It should make sense without anyone explaining it:
 
-| Token | Value | Use |
-| --- | --- | --- |
-| Frost | `#e9eff2` | Page background |
-| Ink | `#16242e` | Text, the scale marker |
-| Glacier | `#2f7fa3` | Safe range, chart line |
-| Alarm | `#c8322b` | Above 8 °C, the only loud colour |
-| Signal | `#2e8a57` | Online, live |
+- **One status, one icon, one colour,** defined once in `src/status.ts` and used everywhere.
 
-- **Type:** one family, Archivo (self-hosted with `@fontsource-variable/archivo`). Readings use its condensed width and a heavy weight, like a cold-room controller's display. Interface text uses the normal width.
-- **Layout:** the rooms form one panel with hairline dividers, and the selected room's chart stays pinned beside it on wide screens. On phones the rooms go two per row, with the chart below.
+  | Status | Icon (Lucide) | Look | Meaning |
+  | --- | --- | --- | --- |
+  | Too warm | `TriangleAlert` | Red tile | Reporting, above 8 °C |
+  | No signal | `WifiOff` | Striped tile | Silent for more than 60 s. Its last reading may be stale, so it is never shown as warm or fine |
+  | Cold enough | `Snowflake` | Blue tile, paler near the limit | Reporting, at or below 8 °C |
+  | Waiting | `Hourglass` | Outlined tile | Registered, never reported |
+
+- **Plain words.** Each status has a sentence that says what it means and, when needed, what to do ("Check the door and the cooling"). A hint above the map says how to use it.
+- **Palette:** frost `#e9eff2` background, ink `#16242e` text, glacier `#2f7fa3` for cold, alarm `#c8322b` only for above the limit.
+- **Type:** one family, Archivo (self-hosted with `@fontsource-variable/archivo`). Temperatures use its condensed width and a heavy weight, like a cold-room controller's display.
+- **Icons:** [Lucide](https://lucide.dev) through `lucide-vue-next`. Each icon is imported by name, so the bundle carries only the ones used.
 - ECharts draws on a canvas and cannot read CSS variables, so `TemperatureChart.vue` repeats the palette in `COLORS`. Keep both in step.
 
 ## Running locally
@@ -71,10 +75,12 @@ One `EventSource` per page, opened by `useFleet`, receives `event: reading` from
 | File | What it does |
 | --- | --- |
 | `src/useFleet.ts` | State of every room: loads `/devices`, opens the stream, applies readings, reconnects |
-| `src/fleet.ts` | Pure rules: apply a reading, online, hot, "12 s ago" |
+| `src/fleet.ts` | Pure rules: apply a reading, online, room status, headline, tile colour, "12 s ago" |
+| `src/status.ts` | Icon, name and meaning of each room status |
 | `src/chart-series.ts` | Pure chart data: history to points, append a reading, break gaps |
-| `src/components/DeviceCard.vue` | One room's card |
-| `src/components/TemperatureChart.vue` | The selected room's chart. Loaded on demand, so ECharts (about 180 kB gzipped) is a separate file and the cards show up first |
+| `src/components/RoomTile.vue` | One room's square on the map |
+| `src/components/RoomDetail.vue` | The selected room's detail, with the chart in its slot |
+| `src/components/TemperatureChart.vue` | The selected room's chart. Loaded on demand, so ECharts (about 180 kB gzipped) is a separate file and the map shows up first |
 | `src/api.ts`, `src/types.ts` | HTTP calls and the API's response shapes |
 
 ## Scripts
@@ -94,6 +100,7 @@ Run any of them with `npm run <script> -w @telemetry-hub/web`.
 ## Tests
 
 - `fleet.spec.ts` and `chart-series.spec.ts` test the pure rules.
-- `DeviceCard.spec.ts` mounts a card: values, red above 8 °C, offline, click.
+- `RoomTile.spec.ts` mounts a square: each status, its label for screen readers, click.
+- `RoomDetail.spec.ts` checks the plain-language status, the readings and the chart slot.
 - `TemperatureChart.spec.ts` replaces the API and ECharts with stand-ins. It checks the history, live readings, readings that arrive during the history load, reloads, and cleanup.
 - `useFleet.spec.ts` replaces `EventSource` with a fake the test drives. It checks the first load, readings, reconnects, the watchdog and the 60 s offline rule.

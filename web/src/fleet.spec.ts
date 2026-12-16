@@ -5,7 +5,9 @@ import {
   fromSummary,
   isHot,
   isOnline,
-  scalePosition,
+  countByStatus,
+  roomStatus,
+  tileColor,
   type DeviceState,
 } from './fleet';
 import type { DeviceSummary, LiveReading } from './types';
@@ -153,16 +155,63 @@ describe('fleetHeadline', () => {
   });
 });
 
-describe('scalePosition', () => {
+describe('roomStatus', () => {
+  const at = (temperatureC: number, online = true): DeviceSummary => ({
+    ...summary,
+    online,
+    lastReading: { ...summary.lastReading!, temperatureC },
+  });
+
   it.each([
-    [0, 0],
-    [6, 0.5],
-    [8, 2 / 3],
-    [12, 1],
-    [-3, 0],
-    [20, 1],
+    ['a reporting room at 4 °C', at(4), 'ok'],
+    ['a reporting room at exactly 8 °C', at(8), 'ok'],
+    ['a reporting room at 9 °C', at(9), 'warm'],
+    [
+      'a silent room, even if its last reading was warm',
+      at(9, false),
+      'offline',
+    ],
+    [
+      'a room that never reported',
+      { ...summary, lastReading: null },
+      'waiting',
+    ],
+  ])('%s is %s', (_case, device, expected) => {
+    expect(roomStatus(device)).toBe(expected);
+  });
+
+  it('counts the rooms in each status', () => {
+    expect(countByStatus([at(4), at(5), at(9), at(9, false)])).toEqual({
+      ok: 2,
+      warm: 1,
+      offline: 1,
+      waiting: 0,
+    });
+  });
+});
+
+describe('fleetHeadline with a silent warm room', () => {
+  it('does not call a silent room warm, nor fine', () => {
+    const silentWarm: DeviceSummary = {
+      ...summary,
+      online: false,
+      lastReading: { ...summary.lastReading!, temperatureC: 11 },
+    };
+
+    expect(fleetHeadline([summary, silentWarm])).toBe(
+      'No room is above 8 °C, but 1 room has no signal',
+    );
+  });
+});
+
+describe('tileColor', () => {
+  it.each([
+    [0, 'rgb(176 210 226)'],
+    [8, 'rgb(238 243 245)'],
+    [-5, 'rgb(176 210 226)'],
+    [12, 'rgb(238 243 245)'],
   ])('%s °C → %s', (temperature, expected) => {
-    expect(scalePosition(temperature)).toBeCloseTo(expected);
+    expect(tileColor(temperature)).toBe(expected);
   });
 });
 
