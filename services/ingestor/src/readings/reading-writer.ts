@@ -1,12 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { PinoLogger } from 'nestjs-pino';
+import { READINGS_CHANNEL } from '@telemetry-hub/db';
 import type { TelemetryPayloadV1 } from '@telemetry-hub/shared';
 import { Database } from '../database/database.js';
 import { IngestMetrics } from '../metrics/ingest-metrics.js';
 import { RejectedPublisher } from '../rejection/rejected-publisher.js';
 
-/** PostgreSQL channel the API listens on to push readings to the dashboard. */
-export const READINGS_CHANNEL = 'readings';
+// Defined in @telemetry-hub/db, shared with the API that listens on it.
+export { READINGS_CHANNEL };
 
 /** A validated reading waiting to be stored, with the topic it came from. */
 export interface QueuedReading {

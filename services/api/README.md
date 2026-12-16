@@ -1,6 +1,6 @@
 # API
 
-NestJS REST API for the dashboard. Lists the cold rooms with their latest reading and serves each room's reading history, aggregated by TimescaleDB. The live stream of readings (`LISTEN/NOTIFY` → SSE) comes in #24.
+NestJS REST API for the dashboard. Lists the cold rooms with their latest reading, serves each room's reading history aggregated by TimescaleDB, and pushes new readings live over Server-Sent Events (PostgreSQL `LISTEN/NOTIFY`, [ADR-005](../../docs/adr/0005-live-readings-over-sse.md)).
 
 ## Endpoints
 
@@ -66,6 +66,35 @@ Avg, min and max of temperature, humidity and power per time bucket, from Timesc
 | `400` | Unknown parameter, a date that is not ISO 8601, a bucket not in the list, `from` not before `to`, or more than 2,000 buckets |
 | `404` | The device does not exist |
 
+### `GET /readings/stream`
+
+A Server-Sent Events stream with every reading the ingestor stores, for all devices (FR-06). The API listens on the PostgreSQL channel `readings` and forwards each notification:
+
+```text
+event: reading
+data: {"deviceId":"sim-001","ts":"2026-12-16T18:08:07.596Z","seq":42,"temperatureC":4.9,"humidityPct":86.2,"powerW":350}
+
+event: ping
+data:
+```
+
+- `reading` carries the same fields as `lastReading` in `GET /devices`, plus `seq`.
+- `ping` is sent every 15 s so proxies do not close an idle connection. Ignore it.
+- Readings sent while a client is disconnected are not replayed: reload the history after a reconnect.
+
+In the browser, listen for the named event (`onmessage` only receives events without a name):
+
+```js
+const source = new EventSource('/readings/stream');
+source.addEventListener('reading', (e) => {
+  const reading = JSON.parse(e.data);
+});
+```
+
+From a terminal: `curl -N http://localhost:3000/readings/stream`.
+
+If the database connection drops, the API reconnects with backoff (1 s, 2 s, 4 s… up to 30 s) and listens again.
+
 ### `GET /health`
 
 Returns `{ "status": "ok" }`.
@@ -107,4 +136,6 @@ Run any of them with `npm run <script> -w @telemetry-hub/api`.
 ## Tests
 
 - Unit tests sit beside the code: `history-range.spec.ts` (defaults and range limits) and `device-status.spec.ts` (the 60 s online rule).
+- `live-reading.spec.ts` (NOTIFY payload → `LiveReading`) and `readings-listener.spec.ts` (reconnect backoff).
+- `live.integration.spec.ts` sends `pg_notify`, reads the event from `/readings/stream` over HTTP, then kills the listener's connection with `pg_terminate_backend` and checks that it listens again.
 - `devices.integration.spec.ts` starts the whole app and calls the endpoints over HTTP against a real TimescaleDB. It needs `DATABASE_URL`, which comes from `deploy/.env` locally and from the workflow in CI. Each run creates its own store and devices with a random suffix and deletes them at the end.
