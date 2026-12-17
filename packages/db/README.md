@@ -14,7 +14,22 @@ Store  1 ──── N  Device  1 ──── N  Reading
 
 Models use `camelCase` fields in Prisma and `snake_case` names in the database (`@map` and `@@map`), so raw SQL never needs quoted identifiers.
 
-## Setup
+## In Docker Compose
+
+The `migrate` service ([`Dockerfile`](Dockerfile)) runs once on every `docker compose up`:
+
+1. It applies the migrations (`prisma migrate deploy`).
+2. It runs the demo seed.
+
+Both are idempotent, and the ingestor and the API start only after it exits successfully. Run it on its own with:
+
+```bash
+docker compose -f deploy/docker-compose.yml run --rm migrate
+```
+
+The image keeps only this package's production dependencies, plus the Prisma CLI and `dotenv` (see [deploy/README.md](../../deploy/README.md#how-the-images-are-built)).
+
+## Setup on the host
 
 The Prisma config (`prisma.config.ts`) reads `DATABASE_URL` from `deploy/.env`. Add it there, pointing at the TimescaleDB container from the host:
 
@@ -24,10 +39,10 @@ DATABASE_URL="postgresql://postgres:<POSTGRES_PASSWORD>@localhost:<POSTGRES_PORT
 
 URL-encode the password if it has special characters. In CI, `DATABASE_URL` comes from the workflow instead; a variable that is already set is never overridden by the file.
 
-Start the database, then generate the client:
+Start the stack, which also applies the migrations, then generate the client:
 
 ```bash
-docker compose -f deploy/docker-compose.yml up -d timescaledb
+docker compose -f deploy/docker-compose.yml up -d
 npm run generate -w @telemetry-hub/db
 ```
 
@@ -62,15 +77,14 @@ Run them from the repository root with `-w @telemetry-hub/db`.
 
 ## Tests
 
-The tests in `test/` are integration tests: they run against a real TimescaleDB, because what they check (the hypertable, the primary key, the foreign key) lives in the database. Start the database and apply the migrations first:
+The tests in `test/` are integration tests: they run against a real TimescaleDB, because what they check (the hypertable, the primary key, the foreign key) lives in the database. Start the stack first; the `migrate` service applies the migrations:
 
 ```bash
-docker compose -f deploy/docker-compose.yml up -d timescaledb
-npm run db:migrate -w @telemetry-hub/db
+docker compose -f deploy/docker-compose.yml up -d
 npm test -w @telemetry-hub/db
 ```
 
-Each run creates its own store and device with random ids and deletes them at the end, so it never touches other data. In CI, the workflow starts a TimescaleDB service and applies the migrations before the tests.
+Each run creates its own store and device with random ids and deletes them at the end, so it never touches other data. In CI, the workflow starts a TimescaleDB container and applies the migrations with `npm run db:migrate` before the tests.
 
 ## Changing the schema
 
