@@ -24,6 +24,7 @@ async function bootstrap() {
       subscribeOptions: {
         qos: 1,
       },
+      reconnectPeriod: 5000,
     },
   });
   const mqttLogger = new NestLogger('MQTT');
