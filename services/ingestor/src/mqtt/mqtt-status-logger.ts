@@ -8,7 +8,7 @@ export interface StatusLogger {
 export function logMqttStatus(
   status$: Observable<string>,
   logger: StatusLogger,
-  brokerUrl: string | undefined,
+  brokerUrl: string,
 ): Subscription {
   let reconnects = 0;
   return status$.subscribe((s) => {

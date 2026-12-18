@@ -10,6 +10,9 @@ async function bootstrap() {
     instrument: ObserveInstrument,
     bufferLogs: true,
   });
+  const mqttUrl = process.env.MQTT_URL
+    ? process.env.MQTT_URL
+    : 'mqtt://localhost:1883';
   app.useLogger(app.get(Logger));
   // Run onModuleDestroy / onApplicationShutdown on SIGTERM (docker stop) and
   // Ctrl+C, so the last batch of readings is written before exiting.
@@ -18,7 +21,7 @@ async function bootstrap() {
   const microservice = app.connectMicroservice<MicroserviceOptions>({
     transport: Transport.MQTT,
     options: {
-      url: process.env.MQTT_URL,
+      url: mqttUrl,
       username: process.env.MQTT_USER,
       password: process.env.MQTT_PASSWORD,
       subscribeOptions: {
@@ -28,7 +31,7 @@ async function bootstrap() {
     },
   });
   const mqttLogger = new NestLogger('MQTT');
-  logMqttStatus(microservice.status, mqttLogger, process.env.MQTT_URL);
+  logMqttStatus(microservice.status, mqttLogger, mqttUrl);
 
   await app.startAllMicroservices();
   await app.listen(process.env.INGESTOR_PORT ?? 3001);
