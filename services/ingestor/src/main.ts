@@ -2,6 +2,8 @@ import { NestFactory } from '@nestjs/core';
 import { Transport, MicroserviceOptions } from '@nestjs/microservices';
 import { AppModule, ObserveInstrument } from './app.module.js';
 import { Logger } from 'nestjs-pino';
+import { logMqttStatus } from './mqtt/mqtt-status-logger.js';
+import { Logger as NestLogger } from '@nestjs/common';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
@@ -13,7 +15,7 @@ async function bootstrap() {
   // Ctrl+C, so the last batch of readings is written before exiting.
   app.enableShutdownHooks();
 
-  app.connectMicroservice<MicroserviceOptions>({
+  const microservice = app.connectMicroservice<MicroserviceOptions>({
     transport: Transport.MQTT,
     options: {
       url: process.env.MQTT_URL,
@@ -24,6 +26,8 @@ async function bootstrap() {
       },
     },
   });
+  const mqttLogger = new NestLogger('MQTT');
+  logMqttStatus(microservice.status, mqttLogger, process.env.MQTT_URL);
 
   await app.startAllMicroservices();
   await app.listen(process.env.INGESTOR_PORT ?? 3001);
